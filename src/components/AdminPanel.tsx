@@ -1068,13 +1068,18 @@ export function AdminPanel() {
   for (const [productId, lots] of lotsByProduct) for (const [id, status] of lotStatuses(lots, productById.get(productId))) statusById.set(id, status)
 
   const filteredProducts = data.products.filter((product) => `${product.name} ${product.options}`.toLowerCase().includes(query.toLowerCase()))
-  const filteredOrders = data.orders.filter((order) => `${order.orderNumber} ${order.customerName} ${order.phone}`.toLowerCase().includes(query.toLowerCase()))
+  // Los pedidos sin pagar (y no cancelados) van siempre arriba y en rojo,
+  // para que no se pierdan. Entre ellos, y entre los demás, el orden no cambia.
+  const isUnpaid = (order: Order) => order.paymentStatus !== 'Pagado' && order.status !== 'Cancelado'
+  const filteredOrders = data.orders
+    .filter((order) => `${order.orderNumber} ${order.customerName} ${order.phone}`.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => Number(isUnpaid(b)) - Number(isUnpaid(a)))
   const filteredPurchases = data.purchases.filter((purchase) => `${purchase.productName} ${purchase.option} ${purchase.notes} ${purchase.fund === 'reinversion' ? 'reinversión reinversion' : ''} ${purchase.fund === 'socio' ? `socio ${partnerNames.get(purchase.partnerId ?? 0) ?? ''}` : ''}`.toLowerCase().includes(purchaseQuery.toLowerCase()))
   const filteredCustomers = data.customers.filter((customer) => `${customer.name} ${customer.phone} ${customer.email}`.toLowerCase().includes(query.toLowerCase()))
   const pendingOrders = data.orders.filter((order) => order.status === 'Pendiente').length
   const outOfStock = data.products.filter((product) => product.stock === 0).length
   const lowStock = data.products.filter((product) => product.active && product.stock > 0 && product.stock <= 3)
-  const porCobrarOrders = data.orders.filter((order) => order.paymentStatus !== 'Pagado' && order.status !== 'Cancelado')
+  const porCobrarOrders = data.orders.filter(isUnpaid)
   const porCobrar = porCobrarOrders.reduce((sum, order) => sum + order.total, 0)
   // Unidades en stock que no tienen una compra registrada detrás: al
   // venderse, su costo cuenta como 0 y la ganancia sale inflada.
@@ -1146,7 +1151,7 @@ export function AdminPanel() {
     // sacaste de ella en retiros donde lo tuyo no alcanzó.
     const parteDuena = ganancia - parteSocio
     const sacado = data.expenses.filter((expense) => expense.partnerId === partner.id).reduce((sum, expense) => sum + fromPartner(expense), 0)
-    return { partner, ventas, recuperado, ganancia, parteSocio, parteDuena, sacado, restante: parteDuena - sacado, gastado, mercancia, pagado, caja, used: lots.length > 0 || pagado > 0 || sacado > 0 }
+    return { partner, ventas, recuperado, ganancia, parteSocio, parteDuena, sacado, restante: parteDuena - sacado, leQueda: Math.max(0, parteSocio - pagado), gastado, mercancia, pagado, caja, used: lots.length > 0 || pagado > 0 || sacado > 0 }
   })
   const gananciaSocios = partnerStats.reduce((sum, stat) => sum + stat.ganancia, 0)
   const parteDuenaSocios = partnerStats.reduce((sum, stat) => sum + stat.parteDuena, 0)
@@ -1421,11 +1426,12 @@ export function AdminPanel() {
                   <div className="admin-card"><span>Su dinero ahora</span><strong>{money(stat.caja)}</strong></div>
                   <div className="admin-card"><span>En mercancía</span><strong>{money(stat.mercancia)}</strong></div>
                   <div className="admin-card"><span>Ganancia de su mercancía</span><strong>{money(stat.ganancia)}</strong></div>
-                  <div className="admin-card"><span>Le toca a {stat.partner.name} ({stat.partner.percent}%)</span><strong>{money(stat.parteSocio)}</strong></div>
+                  <div className="admin-card"><span>Le toca a {stat.partner.name} ({stat.partner.percent}%)</span><strong>{money(stat.leQueda)}</strong>{stat.pagado > 0 && <small className="card-note">Ganó {money(stat.parteSocio)} · ya se le entregó {money(stat.pagado)}{stat.pagado > stat.parteSocio ? ` (${money(stat.pagado - stat.parteSocio)} salió de su dinero)` : ''}</small>}</div>
                   <div className="admin-card"><span>Te toca a ti ({100 - stat.partner.percent}%)</span><strong>{money(stat.restante)}</strong>{stat.sacado > 0 && <small className="card-note">Ganaste {money(stat.parteDuena)} · ya sacaste {money(stat.sacado)}</small>}</div>
                   <div className="admin-card"><span>Ya se le entregó</span><strong>{money(stat.pagado)}</strong></div>
                 </div>
                 <p className="admin-hint">Su dinero ahora = lo que invirtió ({money(stat.partner.capital)}) − lo que se compró con eso ({money(stat.gastado)}) + lo que volvió al vender ({money(stat.recuperado)}) + su parte de la ganancia ({money(stat.parteSocio)}) − lo que ya se le entregó ({money(stat.pagado)}). Si todo se le devolviera hoy, serían {money(stat.caja + stat.mercancia)} contando la mercancía que queda.</p>
+                <p className="admin-hint">«Le toca a {stat.partner.name}» es lo que todavía se le debe de su ganancia: baja cada vez que registras un pago. Si se le entrega más que su ganancia, lo demás sale de «Su dinero ahora».</p>
                 <p className="admin-hint">«Te toca a ti» es la parte de socios que está sumada en tu «Puedes retirar». Si en Finanzas sacas más de lo tuyo, lo que falta se resta de aquí. El dinero de {stat.partner.name} («Su dinero ahora») no se toca.</p>
                 <div className="partner-card-buttons">
                   <button type="button" className="ghost-button" onClick={() => { openPurchase(); setEditingPurchase((current) => current && { ...current, fund: `socio:${stat.partner.id}` }) }}><ShoppingBag size={15} />Comprar con su dinero</button>
@@ -1524,11 +1530,12 @@ export function AdminPanel() {
               <button className="primary-button" onClick={() => openSale()}><ShoppingCart size={16} />Registrar venta por fuera</button>
             </div>
             <p className="admin-hint">¿Vendiste algo en persona o por WhatsApp? Regístralo con «Registrar venta por fuera»: se descuenta del inventario y se suma a Finanzas.</p>
+            {porCobrar > 0 && <p className="admin-hint is-alert"><AlertTriangle size={14} />Te deben {money(porCobrar)} de {porCobrarOrders.length} {porCobrarOrders.length === 1 ? 'pedido' : 'pedidos'} sin pagar. Están arriba, en rojo. Cuando lo cobres, cambia «Pendiente» por «Pagado».</p>}
             <label className="search-field admin-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por número, cliente o teléfono..." /></label>
             <div className="admin-table">
-              {filteredOrders.map((order) => <div className="admin-order" key={order.id}>
+              {filteredOrders.map((order) => <div className={isUnpaid(order) ? 'admin-order is-unpaid' : 'admin-order'} key={order.id}>
                 <div className="admin-order-head">
-                  <div><strong>{order.orderNumber}</strong><span>{dateFmt(order.createdAt)}</span></div>
+                  <div><strong>{order.orderNumber}</strong>{isUnpaid(order) && <em className="unpaid-tag">Sin pagar · debe {money(order.total)}</em>}<span>{dateFmt(order.createdAt)}</span></div>
                   <div className="admin-order-actions">
                     <button className="icon-button" title="Editar pedido" onClick={() => { setError(''); setEditingOrder({ id: order.id, customerName: order.customerName, email: order.email, phone: order.phone, address: order.address, notes: order.notes, items: order.items.map((item) => ({ ...item, option: item.option ?? optionFromName(item.name) })), discount: order.discount }) }}><Pencil size={15} /></button>
                     <button className="icon-button" title="Descargar factura (PDF)" disabled={busy} onClick={() => handleDownloadInvoice(order)}><Download size={15} /></button>
@@ -1551,7 +1558,7 @@ export function AdminPanel() {
                   }}>
                     {ORDER_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
                   </select>
-                  <select value={order.paymentStatus} disabled={busy} onChange={(event) => withBusy(() => updateOrderStatus({ data: { id: order.id, status: order.status, paymentStatus: event.target.value } }))}>
+                  <select value={order.paymentStatus} className={isUnpaid(order) ? 'is-unpaid' : undefined} aria-label="¿Está pagado?" disabled={busy} onChange={(event) => withBusy(() => updateOrderStatus({ data: { id: order.id, status: order.status, paymentStatus: event.target.value } }))}>
                     {PAYMENT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
                   </select>
                   {order.discount > 0 && <span className="order-discount-tag">Descuento -{money(order.discount)}</span>}
