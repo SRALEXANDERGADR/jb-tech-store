@@ -118,3 +118,14 @@ Lo pidió Yeilin: "Maria capital 5,000, ventas 10,000: 5 son el capital y los ot
 - **Pendiente para Yeilin:** los covers que registró el 25 de septiembre quedaron con compras "Sin opción". En cada tarjeta tiene que ir a "Editar", marcar "Cada opción tiene su propia cantidad" y poner cuántas hay de cada una. Después, en "Compras", tocar "Repartir entre opciones" para decir cuáles costaron 26 y cuáles 130.
 - Si no puedes subir a GitHub, prepara el cambio como un parche (`git diff`) y dale los comandos para Termux. Él lo aplica en `~/jb-tech-store` con el remoto apuntando a `https://github.com/SRALEXANDERGADR/jb-tech-store.git`.
 - La tienda se usa de verdad todos los días: antes de subir, revisa que no se rompan pedidos, stock ni Finanzas.
+
+## Comandos para publicar (Termux)
+- Sube tus cambios a la rama que te indique la sesión (`claude/…`), nunca directo a `main`.
+- Al terminar, dale al desarrollador este comando completo, con el nombre real de la rama:
+  ```
+  cd ~/jb-tech-store && git fetch origin && git checkout main && git pull origin main && git merge --no-edit origin/<rama> && git push origin main
+  ```
+  (La carpeta en Termux se llama como el repositorio; si no existe, primero `git clone https://github.com/SRALEXANDERGADR/jb-tech-store.git ~/jb-tech-store`.)
+- Cada push a `main` hace que Cloudflare publique solo (1 a 3 minutos) en https://jbtechstore.com (y jb-tech-store.gadrnet.workers.dev).
+- Si no puedes subir a GitHub, prepara el cambio como parche (`git diff`) y dale los comandos para aplicarlo en `~/jb-tech-store`.
+- Cuando termines algo importante, anótalo en este archivo para que la próxima sesión lo sepa sin leer el chat viejo.
