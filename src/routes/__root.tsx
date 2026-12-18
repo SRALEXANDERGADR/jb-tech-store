@@ -42,16 +42,16 @@ export const Route = createRootRoute({
       { name: 'twitter:image', content: 'https://jbtechstore.com/og-cover.png' },
       {
         name: 'theme-color',
-        content: '#0b1220',
+        content: '#0a1020',
       },
     ],
     links: [
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32.png' },
       { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/favicon-192.png' },
       { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
-      { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-      { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
-      { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap' },
+      // La letra de la tienda (Mona Sans) se sirve desde el mismo sitio: no
+      // depende de Google Fonts y se pide antes para que el texto no salte.
+      { rel: 'preload', href: '/fonts/mona-sans-latin.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
     ],
   }),
   shellComponent: RootDocument,
@@ -62,14 +62,14 @@ export const Route = createRootRoute({
     <main className="legal-page status-page">
       <h1>Esta página no existe</h1>
       <p>Puede que el enlace esté mal escrito o que el producto ya no esté disponible.</p>
-      <Link to="/" className="primary-button">Ir a la tienda</Link>
+      <Link to="/" className="btn btn-primary btn-lg">Ir a la tienda</Link>
     </main>
   ),
   errorComponent: () => (
     <main className="legal-page status-page">
       <h1>No pudimos cargar la tienda</h1>
       <p>Intenta de nuevo en unos segundos. Si sigue pasando, escríbenos por WhatsApp y te atendemos directo.</p>
-      <button type="button" className="primary-button" onClick={() => window.location.reload()}>Reintentar</button>
+      <button type="button" className="btn btn-primary btn-lg" onClick={() => window.location.reload()}>Reintentar</button>
     </main>
   ),
 })

@@ -16,22 +16,25 @@ export type InvoiceData = {
   whatsapp: string
 }
 
+// Colores de la identidad de la tienda: tinta #0a1020 y un solo azul #1f5eff.
+// El naranja queda solo para avisar que el pago está pendiente.
 const C = {
-  bg: '#0b1220',
-  card: '#0f1b33',
-  card2: '#16233f',
+  bg: '#0a1020',
+  card: '#111a2e',
+  card2: '#18243f',
   line: 'rgba(255,255,255,0.09)',
-  ink: '#eaf0fb',
-  dim: '#a9b6cc',
-  faint: '#77839c',
-  blue: '#93c5fd',
-  blue2: '#60a5fa',
+  ink: '#eef2fb',
+  dim: '#aab6cd',
+  faint: '#7a869e',
+  blue: '#9bb8ff',
+  blue2: '#1f5eff',
+  blue3: '#1a4fdb',
   green: '#22c55e',
   orange: '#ff8a1f',
-  orange2: '#f25c05',
   white: '#ffffff',
 }
-const FONT = "'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"
+// La misma letra de la tienda y del panel (ya está cargada en la página); las demás son de reserva.
+const FONT = "'Mona Sans', 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"
 const W = 1080
 const M = 56 // margen
 
@@ -142,8 +145,8 @@ export async function invoiceImage(data: InvoiceData): Promise<Blob> {
 
   // Encabezado con degradado, logo y número de factura.
   const grad = ctx.createLinearGradient(0, 0, W, headerH)
-  grad.addColorStop(0, '#16233f')
-  grad.addColorStop(1, '#0f1b33')
+  grad.addColorStop(0, C.card2)
+  grad.addColorStop(1, C.card)
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, W, headerH)
   ctx.fillStyle = C.blue2
@@ -153,7 +156,7 @@ export async function invoiceImage(data: InvoiceData): Promise<Blob> {
     ctx.beginPath(); ctx.arc(M + 62, 112, 62, 0, Math.PI * 2); ctx.closePath(); ctx.clip()
     ctx.drawImage(logo, M, 50, 124, 124)
     ctx.restore()
-    ctx.strokeStyle = 'rgba(147,197,253,0.5)'; ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(155,184,255,0.5)'; ctx.lineWidth = 3
     ctx.beginPath(); ctx.arc(M + 62, 112, 63, 0, Math.PI * 2); ctx.stroke()
   }
   const brandX = M + (logo ? 150 : 0)
@@ -254,8 +257,8 @@ export async function invoiceImage(data: InvoiceData): Promise<Blob> {
     totalLine('Descuento', `-${money(data.discount)}`, C.green)
   }
   const totalGrad = ctx.createLinearGradient(M, 0, W - M, 0)
-  totalGrad.addColorStop(0, C.orange)
-  totalGrad.addColorStop(1, C.orange2)
+  totalGrad.addColorStop(0, C.blue2)
+  totalGrad.addColorStop(1, C.blue3)
   roundRect(ctx, M, y + 6, inner, 96, 24)
   ctx.fillStyle = totalGrad
   ctx.fill()
@@ -272,9 +275,9 @@ export async function invoiceImage(data: InvoiceData): Promise<Blob> {
   if (terms.length) {
     const boxH = termsH - 30
     roundRect(ctx, M, y, inner, boxH, 20)
-    ctx.fillStyle = 'rgba(96,165,250,0.08)'
+    ctx.fillStyle = 'rgba(31,94,255,0.10)'
     ctx.fill()
-    ctx.strokeStyle = 'rgba(147,197,253,0.35)'; ctx.lineWidth = 2; ctx.stroke()
+    ctx.strokeStyle = 'rgba(155,184,255,0.35)'; ctx.lineWidth = 2; ctx.stroke()
     ctx.font = `800 22px ${FONT}`
     ctx.fillStyle = C.blue
     ctx.fillText('GARANTÍA', M + 28, y + 44)

@@ -30,12 +30,10 @@ import { useEffect, useRef, useState } from 'react'
  *   Android caía en la Play Store — por eso se quitó.
  */
 
-// La duración de la animación (.45s) vive en la transición CSS de
-// .share-popover (styles.css) y es la misma que usa el menú lateral y
-// el carrito. Esta constante solo controla cuándo se desmonta el
-// popover del DOM una vez termina la animación de cierre, y debe
-// coincidir con esa misma duración.
-const CLOSE_ANIMATION_MS = 450
+// La animación de cierre vive en .share-popover.closing (src/styles/store.css).
+// Esta constante solo controla cuándo se desmonta el popover del DOM una vez
+// termina esa animación, y debe coincidir con su duración.
+const CLOSE_ANIMATION_MS = 180
 const DEEP_LINK_FALLBACK_MS = 1600
 
 type PopoverState = 'closed' | 'open' | 'closing'
@@ -218,7 +216,7 @@ export function ShareButton({ title }: { title: string }) {
     <div className="share-wrap" ref={wrapRef}>
       <button
         type="button"
-        className="icon-button icon-button-sm share-trigger"
+        className="icon-btn share-trigger"
         onClick={toggle}
         aria-haspopup="true"
         aria-expanded={state === 'open'}
