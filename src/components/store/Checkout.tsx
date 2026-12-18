@@ -2,13 +2,14 @@ import type { FormEvent } from 'react'
 import { Check, Info, LoaderCircle, ShoppingCart, Trash2 } from 'lucide-react'
 import type { CartLine } from '@/lib/store'
 import { LayerHead, Stepper, WhatsAppIcon, money } from '../ui'
+import { Foto } from './Foto'
 import type { SavedCustomer } from './shared'
 
 export const lineKey = (line: CartLine) => `${line.productId}::${line.name}`
 
 /** Carrito: se abre de lado. Cada opción de un producto es su propia línea. */
-export function CartPanel({ title, cart, cartCount, subtotal, maxForLine, onChange, onRemove, onCheckout, onClose }: {
-  title: string; cart: CartLine[]; cartCount: number; subtotal: number
+export function CartPanel({ title, cart, cartCount, subtotal, maxForLine, categoryOf, onChange, onRemove, onCheckout, onClose }: {
+  title: string; cart: CartLine[]; cartCount: number; subtotal: number; categoryOf: (productId: number) => string
   maxForLine: (line: CartLine, lines: CartLine[]) => number
   onChange: (key: string, delta: number) => void; onRemove: (key: string) => void; onCheckout: () => void; onClose: () => void
 }) {
@@ -29,16 +30,16 @@ export function CartPanel({ title, cart, cartCount, subtotal, maxForLine, onChan
             const key = lineKey(line)
             return (
               <li className="cart-line" key={key}>
-                <img src={line.image} alt="" width={72} height={72} loading="lazy" decoding="async" />
+                <Foto src={line.image} category={categoryOf(line.productId)} size={72} />
                 <div className="cart-line-info">
                   <h3>{line.name}</h3>
                   <p className="num">{money(line.price)} cada uno</p>
                   <div className="cart-line-controls">
                     <Stepper small value={line.quantity} max={maxForLine(line, cart)} onChange={(next) => onChange(key, next - line.quantity)} label={`Cantidad de ${line.name}`} />
-                    <button type="button" className="icon-btn icon-btn-sm cart-remove" aria-label={`Quitar ${line.name} del carrito`} onClick={() => onRemove(key)}><Trash2 size={17} aria-hidden="true" /></button>
+                    <button type="button" className="icon-btn cart-remove" aria-label={`Quitar ${line.name} del carrito`} onClick={() => onRemove(key)}><Trash2 size={17} aria-hidden="true" /></button>
                   </div>
                 </div>
-                <strong className="cart-line-total num">{money(line.price * line.quantity)}</strong>
+                <strong className="cart-line-total num" key={line.quantity}>{money(line.price * line.quantity)}</strong>
               </li>
             )
           })}
@@ -46,7 +47,7 @@ export function CartPanel({ title, cart, cartCount, subtotal, maxForLine, onChan
       </div>
       {cart.length > 0 && (
         <footer className="layer-foot cart-foot">
-          <div className="cart-total"><span>Subtotal</span><strong className="num">{money(subtotal)}</strong></div>
+          <div className="cart-total"><span>Total de los productos</span><strong className="num">{money(subtotal)}</strong></div>
           <p className="cart-note">No se paga en la página. La entrega se coordina después de confirmar el pedido.</p>
           <button type="button" className="btn btn-lg btn-primary btn-block" onClick={onCheckout}>Hacer el pedido</button>
           <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>Seguir comprando</button>
@@ -57,9 +58,9 @@ export function CartPanel({ title, cart, cartCount, subtotal, maxForLine, onChan
 }
 
 /** Datos del cliente y resumen del pedido. */
-export function CheckoutForm({ title, cart, subtotal, savedCustomer, submitting, error, phoneError, onSubmit, onClose }: {
+export function CheckoutForm({ title, cart, subtotal, savedCustomer, submitting, error, phoneError, categoryOf, onEdit, onSubmit, onClose }: {
   title: string; cart: CartLine[]; subtotal: number; savedCustomer: SavedCustomer | null
-  submitting: boolean; error: string; phoneError: string
+  submitting: boolean; error: string; phoneError: string; categoryOf: (productId: number) => string; onEdit: () => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void
 }) {
   return (
@@ -92,11 +93,11 @@ export function CheckoutForm({ title, cart, subtotal, savedCustomer, submitting,
         </form>
 
         <aside className="checkout-summary" aria-label="Resumen del pedido">
-          <h3>Resumen</h3>
+          <div className="checkout-summary-head"><h3>Tu pedido</h3><button type="button" className="checkout-edit" disabled={submitting} onClick={onEdit}>Editar</button></div>
           <ul>
             {cart.map((line) => (
               <li key={lineKey(line)}>
-                <img src={line.image} alt="" width={44} height={44} loading="lazy" decoding="async" />
+                <Foto src={line.image} category={categoryOf(line.productId)} size={44} />
                 <span>{line.quantity} × {line.name}</span>
                 <b className="num">{money(line.quantity * line.price)}</b>
               </li>

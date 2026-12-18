@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, CircleAlert, MessageCircle, Share2, ShieldCheck, ShoppingCart, Truck, X } from 'lucide-react'
 import { hasOwnPrice, optionPrice, optionStock, tracksOptionStock, variantFor } from '@/lib/variants'
 import { Stepper, WhatsAppIcon, money } from '../ui'
+import { Foto } from './Foto'
 import { Gallery, PhotoViewer } from './Gallery'
 import { ProductCard } from './ProductCard'
 import type { AddHandler, OpenHandler } from './ProductCard'
@@ -81,14 +82,14 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
         <div className="pd-layout">
           <div className="pd-media">
             <div className="pd-stage">
-              <Gallery items={gallery} index={index} onIndexChange={handleIndex} alt={product.name} className="pd-gallery" arrows eager onZoom={setViewer} />
+              <Gallery items={gallery} index={index} onIndexChange={handleIndex} alt={product.name} category={product.category} className="pd-gallery" arrows eager onZoom={product.image || gallery.length > 1 ? setViewer : undefined} />
               {percent > 0 && <span className="offer-tag pd-offer"><span>-{percent}%</span></span>}
             </div>
             {gallery.length > 1 && (
               <div className="pd-thumbs" role="group" aria-label="Fotos del artículo">
                 {gallery.map((item, i) => (
                   <button type="button" key={`${item.image}-${i}`} className={i === index ? 'active' : ''} onClick={() => handleIndex(i)} aria-label={`Foto ${i + 1}${item.option ? `: ${item.option}` : ''}`} aria-pressed={i === index}>
-                    <img src={item.image} alt="" width={64} height={64} loading="lazy" decoding="async" />
+                    <Foto src={item.image} category={product.category} size={64} />
                   </button>
                 ))}
               </div>
@@ -126,7 +127,7 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
                   <div className="pd-variants">
                     {options.map((option) => (
                       <button type="button" key={option} className={`${option === selected ? 'active' : ''} ${isOut(option) ? 'out' : ''}`} aria-pressed={option === selected} onClick={() => pickOption(option)}>
-                        <span className="pd-variant-img"><img src={variantFor(product, option)?.image || product.image} alt="" width={72} height={72} loading="lazy" decoding="async" /></span>
+                        <span className="pd-variant-img"><Foto src={variantFor(product, option)?.image || product.image} category={product.category} size={72} /></span>
                         <span className="pd-variant-name">{option}</span>
                         {isOut(option) ? <span className="pd-variant-note">Agotado</span> : hasOwnPrice(product, option) && <span className="pd-variant-note num">{money(optionPrice(product, option))}</span>}
                       </button>
@@ -145,11 +146,11 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
               </section>
             )}
 
-            <div className="pd-block pd-qty">
+            {!soldOut && <div className="pd-block pd-qty">
               <h3>Cantidad</h3>
               <Stepper value={quantity} max={available} onChange={setQuantity} label="Cantidad" />
-              {!soldOut && <span className="pd-qty-max">{available === 1 ? 'Queda 1 unidad' : `Hay ${available} disponibles`}</span>}
-            </div>
+              <span className="pd-qty-max">{available === 1 ? 'Queda 1 unidad' : `Hay ${available} disponibles`}</span>
+            </div>}
 
             <a className="pd-ask" href={askUrl} target="_blank" rel="noreferrer"><WhatsAppIcon size={18} />¿Tienes una duda? Pregunta por WhatsApp</a>
 
@@ -191,12 +192,14 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
 
       <footer className="pd-buybar">
         <div className="pd-buybar-total">
-          <span>Total</span>
-          <strong className="num">{money(price * quantity)}</strong>
+          <span>{soldOut ? 'Agotado' : quantity > 1 ? `${quantity} unidades` : 'Total'}</span>
+          <strong className="num" key={price * quantity}>{money(price * quantity)}</strong>
         </div>
-        <button type="button" className={`btn btn-lg btn-primary pd-add ${added ? 'is-done' : ''}`} disabled={soldOut} onClick={handleAdd}>
-          {soldOut ? 'Agotado' : added ? <><Check size={20} aria-hidden="true" />Agregado</> : <><ShoppingCart size={20} aria-hidden="true" />Agregar al carrito</>}
-        </button>
+        {soldOut ? (
+          <a className="btn btn-lg btn-whatsapp pd-add" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hola, quiero saber cuándo vuelve a estar disponible: ${product.name}${selected ? ` (${selected})` : ''}`)}`} target="_blank" rel="noreferrer"><WhatsAppIcon size={19} />Preguntar cuándo llega</a>
+        ) : <button type="button" className={`btn btn-lg btn-primary pd-add ${added ? 'is-done' : ''}`} onClick={handleAdd}>
+          {added ? <><Check size={20} aria-hidden="true" />Agregado</> : <><ShoppingCart size={20} aria-hidden="true" />Agregar al carrito</>}
+        </button>}
       </footer>
 
       <PhotoViewer open={viewer !== null} items={gallery} start={viewer ?? 0} alt={product.name} onClose={() => setViewer(null)} />

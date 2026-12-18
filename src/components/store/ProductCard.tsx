@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { Check, Flame, Share2, ShoppingCart } from 'lucide-react'
 import { optionPrice, optionStock, priceRange, tracksOptionStock, variantFor } from '@/lib/variants'
 import { money } from '../ui'
+import { Foto } from './Foto'
 import { Gallery } from './Gallery'
 import { buildGallery, defaultOption, discountPercent, galleryIndexFor, parseOptions } from './shared'
 import type { Product } from './shared'
@@ -13,7 +14,7 @@ export type OpenHandler = (product: Product, option: string, index: number) => v
 /** Tarjeta de un producto. `compact` es la versión de los carriles que se
  * deslizan de lado: una sola foto fija (para que deslizar el carril no se
  * confunda con deslizar las fotos) y sin miniaturas de opciones. */
-export function ProductCard({ product, onAdd, onOpen, onShare, compact = false, eager = false }: {
+export const ProductCard = memo(function ProductCard({ product, onAdd, onOpen, onShare, compact = false, eager = false }: {
   product: Product; onAdd: AddHandler; onOpen: OpenHandler; onShare: (product: Product) => void; compact?: boolean; eager?: boolean
 }) {
   const options = useMemo(() => parseOptions(product), [product])
@@ -69,8 +70,8 @@ export function ProductCard({ product, onAdd, onOpen, onShare, compact = false, 
     <article className={`pcard ${compact ? 'pcard-compact' : ''} ${soldOut ? 'is-out' : ''}`} onClick={open}>
       <div className="pcard-media">
         {compact
-          ? <div className="pcard-photo"><img src={product.image} alt="" width={400} height={400} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} /></div>
-          : <Gallery items={gallery} index={index} onIndexChange={handleIndex} alt={product.name} className="pcard-gallery" eager={eager} />}
+          ? <div className="pcard-photo"><Foto src={product.image} category={product.category} size={400} eager={eager} texto /></div>
+          : <Gallery items={gallery} index={index} onIndexChange={handleIndex} alt={product.name} category={product.category} className="pcard-gallery" eager={eager} />}
         <div className="pcard-flags">
           {percent > 0 && <span className="offer-tag"><span>-{percent}%</span></span>}
           {product.bestSeller && <span className="badge badge-ink"><Flame size={12} aria-hidden="true" />Más vendido</span>}
@@ -85,7 +86,7 @@ export function ProductCard({ product, onAdd, onOpen, onShare, compact = false, 
           <div className="pcard-swatches" onClick={(event) => event.stopPropagation()}>
             {swatchOptions.slice(0, 4).map((option) => (
               <button type="button" key={option} className={`${option === selected ? 'active' : ''} ${tracksOptionStock(product) && optionStock(product, option) <= 0 ? 'out' : ''}`} title={option} aria-label={`Ver la opción ${option}`} aria-pressed={option === selected} onClick={() => pickOption(option)}>
-                <img src={variantFor(product, option)?.image} alt="" width={36} height={36} loading="lazy" decoding="async" />
+                <Foto src={variantFor(product, option)?.image} category={product.category} size={36} />
               </button>
             ))}
             {swatchOptions.length > 4 && <span className="pcard-more">+{swatchOptions.length - 4}</span>}
@@ -99,7 +100,7 @@ export function ProductCard({ product, onAdd, onOpen, onShare, compact = false, 
             {percent > 0 && <s className="price-was"><span className="sr-only">Antes </span>{money(product.originalPrice)}</s>}
           </p>
           <p className="pcard-stock" data-state={soldOut ? 'out' : product.stock <= 5 ? 'low' : 'ok'}>
-            {soldOut ? 'Agotado' : product.stock <= 5 ? `Quedan ${product.stock}` : 'Disponible'}
+            {soldOut ? 'Sin unidades por ahora' : product.stock === 1 ? 'Queda 1' : product.stock <= 5 ? `Quedan ${product.stock}` : 'Disponible'}
           </p>
           <button type="button" className={`btn btn-sm pcard-add ${added ? 'is-done' : ''} ${mustChoose ? 'btn-secondary' : 'btn-primary'}`} disabled={soldOut} onClick={handleAdd} aria-label={soldOut ? `${product.name}: agotado` : mustChoose ? `Ver las opciones de ${product.name}` : `Agregar ${product.name} al carrito`}>
             {soldOut ? 'Agotado' : added ? <><Check size={16} aria-hidden="true" />Agregado</> : mustChoose ? 'Ver opciones' : <><ShoppingCart size={16} aria-hidden="true" />Agregar</>}
@@ -108,4 +109,4 @@ export function ProductCard({ product, onAdd, onOpen, onShare, compact = false, 
       </div>
     </article>
   )
-}
+})

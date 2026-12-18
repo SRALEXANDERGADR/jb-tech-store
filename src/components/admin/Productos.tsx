@@ -1,6 +1,7 @@
 // Productos: búsqueda, filtros, tarjetas en el teléfono y tabla en la
 // computadora. Desde aquí se edita, se repone, se vende y se ven las compras.
 import { Layers, Package, Pencil, Plus, ShoppingBag, ShoppingCart, Trash2 } from 'lucide-react'
+import { Foto } from '@/components/store/Foto'
 import { CATEGORIES } from '@/lib/store'
 import { hasOwnPrice, optionPrice, optionStock, parseOptions, priceRange, tracksOptionStock } from '@/lib/variants'
 import type { Ctx } from './contexto'
@@ -31,7 +32,7 @@ function PorOpcion({ product }: { product: Product }) {
     <p className="adm-product-options">
       {parseOptions(product.options).map((option) => {
         const units = optionStock(product, option)
-        return <span key={option} className={units === 0 ? 'is-out' : ''}>{option}: <b className="num">{units}</b>{hasOwnPrice(product, option) ? ` · ${money(optionPrice(product, option))}` : ''}</span>
+        return <span key={option} className={units === 0 ? 'is-out' : ''}>{option}: <b className="num">{units}</b>{hasOwnPrice(product, option) ? ` a ${money(optionPrice(product, option))}` : ''}</span>
       })}
     </p>
   )
@@ -56,7 +57,7 @@ export function Productos({ ctx }: { ctx: Ctx }) {
     const margin = !ranged && product.price > 0 && product.cost > 0 ? Math.round(((product.price - product.cost) / product.price) * 100) : null
     return { options, tracking, margin, noCost: uncostedIds.has(product.id), lotCount: lotsByProduct.get(product.id)?.length ?? 0, offer: product.originalPrice > product.price }
   }
-  const detalle = (product: Product, options: string[]) => `${product.category}${options.length > 0 ? ` · ${options.length} ${options.length === 1 ? 'opción' : 'opciones'}` : ''}`
+  const detalle = (product: Product, options: string[]) => `${product.category}${options.length > 0 ? `, ${options.length} ${options.length === 1 ? 'opción' : 'opciones'}` : ''}`
 
   return (
     <>
@@ -111,7 +112,7 @@ export function Productos({ ctx }: { ctx: Ctx }) {
                   <tr key={product.id} className={!product.active ? 'is-hidden' : ''}>
                     <th scope="row">
                       <div className="adm-cell-product">
-                        <img className="adm-thumb" src={product.image || '/logo-96.webp'} alt="" loading="lazy" width={52} height={52} />
+                        <Foto className="adm-thumb" src={product.image} category={product.category} size={52} />
                         <div>
                           <strong>{product.name}</strong>
                           <span className="adm-muted">{detalle(product, options)}</span>
@@ -152,7 +153,7 @@ export function Productos({ ctx }: { ctx: Ctx }) {
             return (
               <li key={product.id} className={`adm-card adm-product ${!product.active ? 'is-hidden' : ''}`}>
                 <div className="adm-product-main">
-                  <img className="adm-thumb adm-thumb-lg" src={product.image || '/logo-96.webp'} alt="" loading="lazy" width={72} height={72} />
+                  <Foto className="adm-thumb adm-thumb-lg" src={product.image} category={product.category} size={72} />
                   <div className="adm-product-text">
                     <h2>{product.name}</h2>
                     <p className="adm-muted">{detalle(product, options)}</p>

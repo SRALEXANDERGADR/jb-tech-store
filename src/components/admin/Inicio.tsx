@@ -1,6 +1,7 @@
 // Inicio: primero lo que pide atención hoy, luego las acciones de todos los
 // días y, debajo, cómo van las ventas.
 import { ChevronRight, CircleDollarSign, ListOrdered, PackageMinus, PackageX, Plus, ReceiptText, ShoppingBag, ShoppingCart, TriangleAlert } from 'lucide-react'
+import { Foto } from '@/components/store/Foto'
 import { AppAndNotifications } from './AppAvisos'
 import type { Ctx } from './contexto'
 import { MasVendidos, VentasDiarias } from './graficas'
@@ -94,7 +95,7 @@ export function Inicio({ ctx }: { ctx: Ctx }) {
             <ul className="adm-rows">
               {lowStock.slice(0, 8).map((product) => (
                 <li className="adm-row" key={product.id}>
-                  <img className="adm-thumb adm-thumb-sm" src={product.image || '/logo-96.webp'} alt="" loading="lazy" width={44} height={44} />
+                  <Foto className="adm-thumb adm-thumb-sm" src={product.image} category={product.category} size={44} />
                   <div className="adm-row-text"><strong>{product.name}</strong><span>{product.stock === 1 ? 'Queda 1' : `Quedan ${product.stock}`}</span></div>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => openPurchase(product)}>Reponer</button>
                 </li>

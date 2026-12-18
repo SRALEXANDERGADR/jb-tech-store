@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { ArrowLeft, Search as SearchIcon, X } from 'lucide-react'
 import { priceRange } from '@/lib/variants'
 import { WhatsAppIcon, money } from '../ui'
+import { Foto } from './Foto'
 import { categoryIcon, matchesQuery, normalizeText } from './shared'
 import type { Product } from './shared'
 
@@ -38,8 +39,8 @@ export function SearchPanel({ products, query, categories, whatsapp, onQuery, on
     return (
       <li key={product.id}>
         <button type="button" className="sr-item" onClick={() => onOpen(product)}>
-          <img src={product.image} alt="" width={56} height={56} loading="lazy" decoding="async" />
-          <span className="sr-name">{product.name}<small>{product.category}{product.stock <= 0 ? ' · Agotado' : ''}</small></span>
+          <Foto src={product.image} category={product.category} size={56} />
+          <span className="sr-name">{product.name}<small>{product.stock <= 0 ? 'Agotado' : product.category}</small></span>
           <b className="num">{range.min !== range.max && <small>Desde</small>}{money(range.min)}</b>
         </button>
       </li>

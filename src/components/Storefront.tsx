@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
@@ -10,28 +10,38 @@ import { optionPrice, optionStock, priceRange, resolveOption, tracksOptionStock,
 import { ShareButton } from './ShareButton'
 import { ConfirmProvider, Layer, LayerHead, ToastProvider, WhatsAppIcon, money, useConfirm, useToast } from './ui'
 import { CartPanel, CheckoutForm, OrderConfirmation, OrderReceipt, lineKey } from './store/Checkout'
+import { Foto } from './store/Foto'
 import { MyOrders } from './store/MyOrders'
 import { ProductCard } from './store/ProductCard'
 import { ProductSheet } from './store/ProductSheet'
 import { Rail } from './store/Rail'
 import { SearchPanel } from './store/Search'
 import {
-  CUSTOMER_KEY, buildWhatsAppText, categoryIcon, defaultOption, loadHtml2Canvas, matchesQuery, normalizeText, parseOptions, readCustomer, readMyOrders,
+  CUSTOMER_KEY, buildWhatsAppText, categoryIcon, defaultOption, discountPercent, loadHtml2Canvas, matchesQuery, normalizeText, parseOptions, readCustomer, readMyOrders,
   rememberOrder, shareProduct, socialUrl, useWelcomeAudio, useWelcomeVoice,
 } from './store/shared'
 import type { MyOrder, Product, SavedCustomer, StoreData } from './store/shared'
+import { PAGE_SIZE, useVista } from './store/vista'
+import type { SortMode } from './store/vista'
+import { BotonTema, SelectorTema } from './tema'
 
 type Props = { data: StoreData; initialProductId?: number }
 type OffersTab = 'deals' | 'featured' | 'new' | 'bestSeller'
-type SortMode = 'recommended' | 'price-asc' | 'price-desc' | 'new'
 
-const PAGE_SIZE = 12
 const SORT_LABELS: Record<SortMode, string> = { recommended: 'Recomendados', 'price-asc': 'Precio: de menor a mayor', 'price-desc': 'Precio: de mayor a menor', new: 'Lo más nuevo' }
+
+/** Devuelve siempre la misma función, que por dentro usa la versión más nueva.
+ * Así abrir el menú o el carrito no vuelve a dibujar todas las tarjetas. */
+function useEstable<Args extends unknown[], Result>(fn: (...args: Args) => Result) {
+  const ref = useRef(fn)
+  ref.current = fn
+  return useCallback((...args: Args) => ref.current(...args), [])
+}
 
 function BrandMark({ name }: { name: string }) {
   return (
     <span className="jb-brand">
-      <img src="/logo-96.webp" alt="" width={40} height={40} decoding="async" />
+      <img src="/logo-96.webp" srcSet="/logo-96.webp 96w, /logo-192.webp 192w" sizes="56px" alt="" width={56} height={56} decoding="async" />
       <span className="jb-brand-word">{name}</span>
     </span>
   )
@@ -69,13 +79,12 @@ function StorefrontView({ data, initialProductId }: Props) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [cart, setCart] = useState<CartLine[]>([])
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('Todos')
-  const [maxPrice, setMaxPrice] = useState<number | null>(null)
-  const [onlyAvailable, setOnlyAvailable] = useState(false)
-  const [sort, setSort] = useState<SortMode>('recommended')
-  const [limit, setLimit] = useState(PAGE_SIZE)
-  const [offersTab, setOffersTab] = useState<OffersTab>(() => (hasDeals ? 'deals' : 'featured'))
+  const realCategories = useMemo(() => Array.from(new Set(products.map((product) => product.category))), [products])
+  const { vista, cambiar, limpiar: clearFilters } = useVista(realCategories)
+  const { query, category, maxPrice, onlyAvailable, onlyDeals, sort, limit } = vista
+  // Mientras se escribe en el buscador, el catálogo de atrás se actualiza sin frenar el teclado.
+  const catalogQuery = useDeferredValue(query)
+  const [offersTab, setOffersTab] = useState<OffersTab>('deals')
   const [confirmation, setConfirmation] = useState<{ orderNumber: string; total: number; items: CartLine[] } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [sharingImage, setSharingImage] = useState(false)
@@ -93,7 +102,7 @@ function StorefrontView({ data, initialProductId }: Props) {
   const [savedCustomer, setSavedCustomer] = useState<SavedCustomer | null>(null)
   useEffect(() => { setHasOrders(readMyOrders().length > 0); setSavedCustomer(readCustomer()) }, [])
 
-  const openProduct = (product: Product, option: string, index: number) => { setQuickView({ product, option, index }); setSheetOpen(true) }
+  const openProduct = useEstable((product: Product, option: string, index: number) => { setQuickView({ product, option, index }); setSheetOpen(true) })
   // Enlace de un artículo (/p/<id>): la ficha de ese artículo se abre sola.
   useEffect(() => {
     const product = initialProductId ? products.find((item) => item.id === initialProductId) : undefined
@@ -103,7 +112,7 @@ function StorefrontView({ data, initialProductId }: Props) {
 
   const showToast = (next: { title: string; name: string; image: string; tone?: 'neutral' | 'success' | 'danger' }) =>
     notify({ title: next.title, text: next.name, image: next.image || undefined, tone: next.tone, actionLabel: 'Ver carrito', onAction: () => setCartOpen(true) })
-  const onShareProduct = (product: Product) => void shareProduct(product, () => notify({ title: 'Enlace copiado', text: product.name, image: product.image || undefined }))
+  const onShareProduct = useEstable((product: Product) => void shareProduct(product, () => notify({ title: 'Enlace copiado', text: product.name, image: product.image || undefined })))
 
   async function loadMyOrders() {
     const keys = readMyOrders()
@@ -164,38 +173,48 @@ function StorefrontView({ data, initialProductId }: Props) {
     }
   }
 
-  const realCategories = useMemo(() => Array.from(new Set(products.map((product) => product.category))), [products])
   const categories = useMemo(() => ['Todos', ...realCategories], [realCategories])
   const maxPossiblePrice = useMemo(() => products.reduce((max, product) => Math.max(max, priceRange(product).max), 0) || 1000000, [products])
-  const activeFilterCount = (maxPrice !== null ? 1 : 0) + (onlyAvailable ? 1 : 0)
-  const hasAnyFilter = category !== 'Todos' || maxPrice !== null || onlyAvailable || query.trim() !== ''
+  const activeFilterCount = (maxPrice !== null ? 1 : 0) + (onlyAvailable ? 1 : 0) + (onlyDeals ? 1 : 0)
+  const hasAnyFilter = category !== 'Todos' || activeFilterCount > 0 || query.trim() !== ''
 
   const visibleProducts = useMemo(() => {
     const list = products.filter((product) =>
       (category === 'Todos' || product.category === category) &&
       (maxPrice === null || priceRange(product).min <= maxPrice) &&
       (!onlyAvailable || product.stock > 0) &&
-      matchesQuery(product, query),
+      (!onlyDeals || product.originalPrice > product.price) &&
+      matchesQuery(product, catalogQuery),
     )
     // El orden «Recomendados» es el de la tienda, con los agotados al final.
     // Si hay una búsqueda, van primero los que llevan la palabra en el nombre.
-    const words = normalizeText(query).split(' ').filter(Boolean)
+    const words = normalizeText(catalogQuery).split(' ').filter(Boolean)
     const offName = (product: Product) => { if (!words.length) return 0; const name = normalizeText(product.name); return words.every((word) => name.includes(word)) ? 0 : 1 }
     if (sort === 'price-asc') list.sort((a, b) => priceRange(a).min - priceRange(b).min)
     else if (sort === 'price-desc') list.sort((a, b) => priceRange(b).min - priceRange(a).min)
     else if (sort === 'new') list.sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.id - a.id)
     else list.sort((a, b) => offName(a) - offName(b) || Number(a.stock <= 0) - Number(b.stock <= 0))
     return list
-  }, [products, category, query, maxPrice, onlyAvailable, sort])
-  useEffect(() => { setLimit(PAGE_SIZE) }, [category, query, maxPrice, onlyAvailable, sort])
+  }, [products, category, catalogQuery, maxPrice, onlyAvailable, onlyDeals, sort])
   const shownProducts = visibleProducts.slice(0, limit)
 
-  const offersProducts = useMemo(() => {
-    const filtered = products.filter((product) => (offersTab === 'deals' ? product.originalPrice > product.price : offersTab === 'featured' ? product.featured : offersTab === 'new' ? product.isNew : product.bestSeller))
-    return (filtered.length ? filtered : products).slice(0, 8)
-  }, [products, offersTab])
+  // Pestañas de «Ofertas»: solo salen las que tienen productos marcados así en
+  // el panel. Los disponibles van primero.
+  const offerGroups = useMemo(() => {
+    const group = (id: OffersTab, label: string, test: (product: Product) => boolean) => {
+      const items = products.filter(test)
+      return { id, label, total: items.length, items: [...items.filter((product) => product.stock > 0), ...items.filter((product) => product.stock <= 0)].slice(0, 8) }
+    }
+    return [
+      group('deals', 'En oferta', (product) => product.originalPrice > product.price),
+      group('featured', 'Destacados', (product) => product.featured),
+      group('new', 'Nuevos', (product) => product.isNew),
+      group('bestSeller', 'Más vendidos', (product) => product.bestSeller),
+    ].filter((item) => item.total > 0)
+  }, [products])
+  const offers = offerGroups.find((item) => item.id === offersTab) ?? offerGroups[0]
 
-  // Vitrina de la portada: hasta tres productos destacados con unidades.
+  // Vitrina de la portada: hasta tres productos destacados con unidades y foto.
   const showcase = useMemo(() => {
     const ready = products.filter((product) => product.stock > 0 && product.image)
     const picked = [...ready.filter((product) => product.featured), ...ready.filter((product) => !product.featured && product.bestSeller), ...ready.filter((product) => !product.featured && !product.bestSeller)]
@@ -205,6 +224,7 @@ function StorefrontView({ data, initialProductId }: Props) {
     const items = products.filter((product) => product.category === name)
     return { name, count: items.length, image: (items.find((product) => product.stock > 0 && product.image) ?? items.find((product) => product.image))?.image ?? '' }
   }), [products, realCategories])
+  const categoryOf = (productId: number) => products.find((product) => product.id === productId)?.category ?? ''
 
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0)
   const subtotal = cart.reduce((sum, line) => sum + line.price * line.quantity, 0)
@@ -214,7 +234,7 @@ function StorefrontView({ data, initialProductId }: Props) {
    * modelo…) es su propia línea en el carrito, y el total de unidades de
    * un mismo producto nunca pasa del stock disponible. Devuelve false si
    * no se pudo agregar nada (ya estaba al máximo). */
-  const addToCart = (product: Product, option: string | undefined, quantity: number): boolean => {
+  const addToCart = useEstable((product: Product, option: string | undefined, quantity: number): boolean => {
     const chosen = resolveOption(product, option)
     const variant = variantFor(product, chosen)
     const name = lineName(product.name, chosen)
@@ -231,9 +251,9 @@ function StorefrontView({ data, initialProductId }: Props) {
       if (existing) return current.map((line) => line === existing ? { ...line, quantity: line.quantity + addable } : line)
       return [...current, { productId: product.id, name, price: optionPrice(product, chosen), quantity: addable, image, option: chosen }]
     })
-    showToast({ title: addable < quantity ? `Solo se agregaron ${addable}: es lo que queda` : `Agregado al carrito${addable > 1 ? ` · ${addable} unidades` : ''}`, name, image })
+    showToast({ title: addable < quantity ? `Solo se agregaron ${addable}: es lo que queda` : addable > 1 ? `${addable} unidades en el carrito` : 'Agregado al carrito', name, image })
     return true
-  }
+  })
 
   /** ¿Esta línea del carrito comparte las mismas unidades que esa opción?
    * Si el producto lleva cantidad por opción, solo la misma opción; si no,
@@ -295,6 +315,18 @@ function StorefrontView({ data, initialProductId }: Props) {
     const quantity = Math.min(target.quantity + delta, max)
     return quantity > 0 ? current.map((line) => (line === target ? { ...line, quantity } : line)) : current.filter((line) => line !== target)
   })
+
+  /** Quita una línea y deja unos segundos para arrepentirse. */
+  const removeLine = (key: string) => {
+    const at = cart.findIndex((line) => lineKey(line) === key)
+    if (at < 0) return
+    const line = cart[at]
+    setCart((current) => current.filter((item) => lineKey(item) !== key))
+    notify({
+      title: 'Quitado del carrito', text: line.name, image: line.image || undefined, actionLabel: 'Deshacer', duration: 5000,
+      onAction: () => setCart((current) => (current.some((item) => lineKey(item) === key) ? current : [...current.slice(0, at), line, ...current.slice(at)])),
+    })
+  }
 
   const openCart = () => { dismissToast(); setCartOpen(true) }
   const openCheckout = () => {
@@ -387,8 +419,8 @@ function StorefrontView({ data, initialProductId }: Props) {
   }
 
   const goToCatalog = () => requestAnimationFrame(() => document.getElementById('tienda')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  const pickCategory = (name: string) => { setCategory(name); setMenuOpen(false); setSearchOpen(false); goToCatalog() }
-  const clearFilters = () => { setCategory('Todos'); setMaxPrice(null); setOnlyAvailable(false); setQuery('') }
+  const pickCategory = (name: string) => { cambiar({ category: name }); setMenuOpen(false); setSearchOpen(false); goToCatalog() }
+  const seeAllDeals = () => { cambiar({ query: '', category: 'Todos', maxPrice: null, onlyAvailable: false, onlyDeals: true }); goToCatalog() }
   const shareStore = async () => {
     const url = window.location.origin
     if (navigator.share) { try { await navigator.share({ title: copy.brandName, text: copy.brandTagline || copy.brandName, url }) } catch { /* cerró el menú */ } return }
@@ -402,10 +434,6 @@ function StorefrontView({ data, initialProductId }: Props) {
     return [...same.filter((product) => product.stock > 0), ...same.filter((product) => product.stock <= 0)].slice(0, 8)
   }, [products, quickView])
 
-  const offerTabs: Array<{ id: OffersTab; label: string }> = [
-    ...(hasDeals ? [{ id: 'deals' as const, label: 'En oferta' }] : []),
-    { id: 'featured', label: 'Destacados' }, { id: 'new', label: 'Nuevos' }, { id: 'bestSeller', label: 'Más vendidos' },
-  ]
   const benefitIcons = [ShieldCheck, MessageCircle, Truck]
   const faqs = [
     { q: '¿Cómo hago un pedido?', a: 'Agrega los productos al carrito, toca «Hacer el pedido» y escribe tu nombre, tu teléfono y la dirección de entrega. Después te contactamos por WhatsApp o por teléfono para confirmarlo.' },
@@ -425,12 +453,14 @@ function StorefrontView({ data, initialProductId }: Props) {
         <a className="hdr-brand" href="#inicio" aria-label={`${copy.brandName}, ir al inicio`}><BrandMark name={copy.brandName} /></a>
         <nav className="hdr-nav" aria-label="Secciones de la tienda">
           <a href="#tienda">{copy.navShop}</a>
-          <a href="#ofertas">{copy.navOffers}</a>
+          {offers && <a href="#ofertas">{copy.navOffers}</a>}
           <a href="#como-comprar">Cómo comprar</a>
           <a href="#contacto">{copy.navContact}</a>
         </nav>
-        <button type="button" className="hdr-search" onClick={() => setSearchOpen(true)} aria-label="Buscar productos"><Search size={20} aria-hidden="true" /><span>Buscar productos</span></button>
+        <button type="button" className="hdr-search" onClick={() => setSearchOpen(true)} aria-label={query.trim() ? `Buscar productos. Búsqueda actual: ${query.trim()}` : 'Buscar productos'}><Search size={20} aria-hidden="true" /><span>{query.trim() || '¿Qué estás buscando?'}</span></button>
         <div className="hdr-actions">
+          <a className="icon-btn hdr-wa" href={whatsappUrl} target="_blank" rel="noreferrer" aria-label="Escribir por WhatsApp" title="WhatsApp"><WhatsAppIcon size={21} /></a>
+          <BotonTema className="hdr-tema" />
           <ShareButton title={copy.brandName} />
           {hasOrders && <button type="button" className="icon-btn hdr-orders" onClick={openMyOrders} aria-label="Mis pedidos" title="Mis pedidos"><ClipboardList size={22} aria-hidden="true" /></button>}
           <button type="button" className="icon-btn hdr-cart" onClick={openCart} aria-label={cartCount > 0 ? `Ver el carrito, ${cartCount} artículos` : 'Ver el carrito'}>
@@ -455,16 +485,23 @@ function StorefrontView({ data, initialProductId }: Props) {
             </div>
           </div>
           {showcase.length > 0 && (
-            <div className="hero-show" role="group" aria-label="Productos destacados">
-              {showcase.map((product, i) => (
-                <button type="button" className="show-tile" key={product.id} onClick={() => openProduct(product, defaultOption(product), 0)} aria-label={`${product.name}, ${money(priceRange(product).min)}`}>
-                  <span className="show-in">
-                    <span className="show-photo"><img src={product.image} alt="" width={320} height={320} loading="eager" fetchPriority={i === 0 ? 'high' : undefined} decoding="async" draggable={false} /></span>
-                    <span className="show-cap"><span className="show-name">{product.name}</span>{priceRange(product).min !== priceRange(product).max && <small>Desde</small>}<b className="num">{money(priceRange(product).min)}</b></span>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <ul className="mos" data-n={showcase.length} aria-label="Productos destacados">
+              {showcase.map((product, i) => {
+                const range = priceRange(product)
+                const percent = range.min === range.max ? discountPercent(product) : 0
+                return (
+                  <li key={product.id}>
+                    <button type="button" className="mos-item" onClick={() => openProduct(product, defaultOption(product), 0)}>
+                      <span className="mos-foto"><Foto src={product.image} category={product.category} size={360} eager priority={i === 0} />{percent > 0 && <span className="offer-tag"><span>-{percent}%</span></span>}</span>
+                      <span className="mos-info">
+                        <span className="mos-name">{product.name}</span>
+                        <span className="mos-price num">{range.min !== range.max && <small>Desde</small>}<b>{money(range.min)}</b>{percent > 0 && <s><span className="sr-only">Antes </span>{money(product.originalPrice)}</s>}</span>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
           )}
         </div>
       </section>
@@ -473,31 +510,32 @@ function StorefrontView({ data, initialProductId }: Props) {
         <section className="sec cats" aria-labelledby="cats-title">
           <div className="sec-head"><h2 id="cats-title">Compra por categoría</h2></div>
           <div className="cats-track">
-            {categoryCards.map((item) => {
-              const Icon = categoryIcon(item.name)
-              return (
-                <button type="button" className="cat" key={item.name} onClick={() => pickCategory(item.name)}>
-                  <span className="cat-photo">{item.image ? <img src={item.image} alt="" width={160} height={160} loading="lazy" decoding="async" draggable={false} /> : <Icon size={30} />}</span>
-                  <span className="cat-name">{item.name}</span>
-                  <small>{item.count} {item.count === 1 ? 'producto' : 'productos'}</small>
-                </button>
-              )
-            })}
+            {categoryCards.map((item) => (
+              <button type="button" className="cat" key={item.name} aria-pressed={category === item.name} onClick={() => pickCategory(item.name)}>
+                <span className="cat-photo"><Foto src={item.image} category={item.name} size={96} /></span>
+                <span className="cat-name">{item.name}<small>{item.count} {item.count === 1 ? 'producto' : 'productos'}</small></span>
+              </button>
+            ))}
           </div>
         </section>
       )}
 
-      <section className="sec offers" id="ofertas" aria-labelledby="offers-title">
-        <div className="sec-head">
-          <div><h2 id="offers-title">{copy.offersTitle}</h2>{copy.offersDescription && <p>{copy.offersDescription}</p>}</div>
-          <div className="tabs" role="group" aria-label="Qué productos mostrar">
-            {offerTabs.map((tab) => <button type="button" key={tab.id} className={offersTab === tab.id ? 'active' : ''} aria-pressed={offersTab === tab.id} onClick={() => setOffersTab(tab.id)}>{tab.label}</button>)}
+      {offers && (
+        <section className="sec offers" id="ofertas" aria-labelledby="offers-title">
+          <div className="sec-head">
+            <div><h2 id="offers-title">{copy.offersTitle}</h2>{copy.offersDescription && <p>{copy.offersDescription}</p>}</div>
+            {offerGroups.length > 1 && (
+              <div className="tabs" role="group" aria-label="Qué productos mostrar">
+                {offerGroups.map((tab) => <button type="button" key={tab.id} className={offers.id === tab.id ? 'active' : ''} aria-pressed={offers.id === tab.id} onClick={() => setOffersTab(tab.id)}>{tab.label}</button>)}
+              </div>
+            )}
           </div>
-        </div>
-        <Rail label={copy.offersTitle}>
-          {offersProducts.map((product, i) => <ProductCard key={product.id} product={product} compact eager={i < 2} onAdd={addToCart} onOpen={openProduct} onShare={onShareProduct} />)}
-        </Rail>
-      </section>
+          <Rail key={offers.id} label={offers.label}>
+            {offers.items.map((product, i) => <ProductCard key={product.id} product={product} compact eager={i < 2} onAdd={addToCart} onOpen={openProduct} onShare={onShareProduct} />)}
+          </Rail>
+          {offers.id === 'deals' && offers.total > 4 && <button type="button" className="btn btn-ghost offers-all" onClick={seeAllDeals}>Ver las {offers.total} ofertas en el catálogo<ChevronRight size={17} aria-hidden="true" /></button>}
+        </section>
+      )}
 
       <section className="sec catalog" id="tienda" aria-labelledby="catalog-title">
         <div className="sec-head">
@@ -506,14 +544,14 @@ function StorefrontView({ data, initialProductId }: Props) {
         <div className="cat-chips" role="group" aria-label="Filtrar por categoría">
           {categories.map((item) => {
             const Icon = item === 'Todos' ? LayoutGrid : categoryIcon(item)
-            return <button type="button" className="chip" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}><Icon size={16} />{item}<small>{item === 'Todos' ? products.length : products.filter((product) => product.category === item).length}</small></button>
+            return <button type="button" className="chip" key={item} aria-pressed={category === item} onClick={() => cambiar({ category: item })}><Icon size={16} />{item}<small>{item === 'Todos' ? products.length : products.filter((product) => product.category === item).length}</small></button>
           })}
         </div>
         <div className="toolbar">
           <p className="toolbar-count" aria-live="polite"><strong className="num">{visibleProducts.length}</strong> {visibleProducts.length === 1 ? 'producto' : 'productos'}</p>
           <label className="toolbar-sort">
             <span className="sr-only">Ordenar por</span>
-            <select className="select" value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
+            <select className="select" value={sort} onChange={(event) => cambiar({ sort: event.target.value as SortMode })}>
               {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => <option key={mode} value={mode}>{SORT_LABELS[mode]}</option>)}
             </select>
           </label>
@@ -521,10 +559,11 @@ function StorefrontView({ data, initialProductId }: Props) {
         </div>
         {hasAnyFilter && (
           <div className="applied" role="group" aria-label="Filtros aplicados">
-            {query.trim() !== '' && <button type="button" onClick={() => setQuery('')} aria-label={`Quitar la búsqueda ${query}`}>Búsqueda: «{query.trim()}»<X size={14} aria-hidden="true" /></button>}
-            {category !== 'Todos' && <button type="button" onClick={() => setCategory('Todos')} aria-label={`Quitar la categoría ${category}`}>{category}<X size={14} aria-hidden="true" /></button>}
-            {maxPrice !== null && <button type="button" onClick={() => setMaxPrice(null)} aria-label="Quitar el precio máximo">Hasta {money(maxPrice)}<X size={14} aria-hidden="true" /></button>}
-            {onlyAvailable && <button type="button" onClick={() => setOnlyAvailable(false)} aria-label="Quitar el filtro de disponibles">Solo disponibles<X size={14} aria-hidden="true" /></button>}
+            {query.trim() !== '' && <button type="button" onClick={() => cambiar({ query: '' })} aria-label={`Quitar la búsqueda ${query}`}>Búsqueda: «{query.trim()}»<X size={14} aria-hidden="true" /></button>}
+            {category !== 'Todos' && <button type="button" onClick={() => cambiar({ category: 'Todos' })} aria-label={`Quitar la categoría ${category}`}>{category}<X size={14} aria-hidden="true" /></button>}
+            {maxPrice !== null && <button type="button" onClick={() => cambiar({ maxPrice: null })} aria-label="Quitar el precio máximo">Hasta {money(maxPrice)}<X size={14} aria-hidden="true" /></button>}
+            {onlyDeals && <button type="button" onClick={() => cambiar({ onlyDeals: false })} aria-label="Quitar el filtro de ofertas">En oferta<X size={14} aria-hidden="true" /></button>}
+            {onlyAvailable && <button type="button" onClick={() => cambiar({ onlyAvailable: false })} aria-label="Quitar el filtro de disponibles">Solo disponibles<X size={14} aria-hidden="true" /></button>}
             <button type="button" className="applied-clear" onClick={clearFilters}>Borrar todo</button>
           </div>
         )}
@@ -544,7 +583,7 @@ function StorefrontView({ data, initialProductId }: Props) {
           <div className="more">
             <p className="num">Viendo {shownProducts.length} de {visibleProducts.length}</p>
             <div className="more-bar" aria-hidden="true"><i style={{ width: `${Math.round((shownProducts.length / visibleProducts.length) * 100)}%` }} /></div>
-            {visibleProducts.length > shownProducts.length && <button type="button" className="btn btn-secondary btn-lg" onClick={() => setLimit((current) => current + PAGE_SIZE)}>Ver más productos</button>}
+            {visibleProducts.length > shownProducts.length && <button type="button" className="btn btn-secondary btn-lg" onClick={() => cambiar({ limit: limit + PAGE_SIZE })}>Ver más productos</button>}
           </div>
         )}
       </section>
@@ -601,10 +640,11 @@ function StorefrontView({ data, initialProductId }: Props) {
         <div className="ftr-brand">
           <BrandMark name={copy.brandName} />
           <p>{copy.footerText}</p>
+          <SelectorTema className="ftr-tema" />
         </div>
         <nav className="ftr-links" aria-label="Enlaces de la tienda">
           <a href="#tienda">Catálogo</a>
-          <a href="#ofertas">{copy.navOffers}</a>
+          {offers && <a href="#ofertas">{copy.navOffers}</a>}
           <a href="#como-comprar">Cómo comprar</a>
           <a href="#preguntas">Preguntas frecuentes</a>
           <Link to="/politicas">Políticas</Link>
@@ -643,8 +683,8 @@ function StorefrontView({ data, initialProductId }: Props) {
         </ul>
         <h3>Tienda</h3>
         <ul>
-          <li><a href="#tienda" onClick={() => { setCategory('Todos'); setMenuOpen(false) }}>Todo el catálogo<ChevronRight size={17} aria-hidden="true" /></a></li>
-          <li><a href="#ofertas" onClick={() => setMenuOpen(false)}>{copy.navOffers}<ChevronRight size={17} aria-hidden="true" /></a></li>
+          <li><a href="#tienda" onClick={() => { cambiar({ category: 'Todos' }); setMenuOpen(false) }}>Todo el catálogo<ChevronRight size={17} aria-hidden="true" /></a></li>
+          {offers && <li><a href="#ofertas" onClick={() => setMenuOpen(false)}>{copy.navOffers}<ChevronRight size={17} aria-hidden="true" /></a></li>}
           <li><button type="button" onClick={openMyOrders}>Mis pedidos<ChevronRight size={17} aria-hidden="true" /></button></li>
           <li><a href="#como-comprar" onClick={() => setMenuOpen(false)}>Cómo comprar<ChevronRight size={17} aria-hidden="true" /></a></li>
           <li><a href="#preguntas" onClick={() => setMenuOpen(false)}>Preguntas frecuentes<ChevronRight size={17} aria-hidden="true" /></a></li>
@@ -656,6 +696,7 @@ function StorefrontView({ data, initialProductId }: Props) {
           <li><Link to="/terminos" onClick={() => setMenuOpen(false)}>Términos y condiciones<ChevronRight size={17} aria-hidden="true" /></Link></li>
           <li><button type="button" onClick={() => void shareStore()}>Compartir la tienda<Share2 size={17} aria-hidden="true" /></button></li>
         </ul>
+        <SelectorTema className="st-menu-tema" />
         <a className="btn btn-whatsapp btn-block st-menu-wa" href={whatsappUrl} target="_blank" rel="noreferrer"><WhatsAppIcon size={19} />Escribir por WhatsApp</a>
         <Link className="st-menu-admin" to="/admin">Entrar al panel administrativo</Link>
       </nav>
@@ -663,10 +704,10 @@ function StorefrontView({ data, initialProductId }: Props) {
 
     <Layer open={searchOpen} onClose={() => setSearchOpen(false)} label="Buscar productos" full width={680} className="search-layer">
       <SearchPanel
-        products={products} query={query} categories={realCategories} whatsapp={whatsappDigits} onQuery={setQuery}
+        products={products} query={query} categories={realCategories} whatsapp={whatsappDigits} onQuery={(value) => cambiar({ query: value })}
         onOpen={(product) => { setSearchOpen(false); openProduct(product, defaultOption(product), 0) }}
-        onCategory={(name) => { setQuery(''); pickCategory(name) }}
-        onSeeAll={() => { setCategory('Todos'); setSearchOpen(false); goToCatalog() }}
+        onCategory={(name) => { cambiar({ query: '' }); pickCategory(name) }}
+        onSeeAll={() => { cambiar({ category: 'Todos' }); setSearchOpen(false); goToCatalog() }}
         onClose={() => setSearchOpen(false)}
       />
     </Layer>
@@ -676,20 +717,21 @@ function StorefrontView({ data, initialProductId }: Props) {
       <div className="layer-body st-filters">
         <div className="field">
           <label htmlFor="filter-price">Precio máximo: <strong className="num">{money(maxPrice ?? maxPossiblePrice)}</strong></label>
-          <input id="filter-price" className="st-range" type="range" min={0} max={maxPossiblePrice} step={5000} value={maxPrice ?? maxPossiblePrice} onChange={(event) => setMaxPrice(Number(event.target.value) >= maxPossiblePrice ? null : Number(event.target.value))} />
+          <input id="filter-price" className="st-range" type="range" min={0} max={maxPossiblePrice} step={5000} value={maxPrice ?? maxPossiblePrice} onChange={(event) => cambiar({ maxPrice: Number(event.target.value) >= maxPossiblePrice ? null : Number(event.target.value) })} />
           <div className="st-range-ends num" aria-hidden="true"><span>{money(0)}</span><span>{money(maxPossiblePrice)}</span></div>
         </div>
-        <label className="check"><input type="checkbox" checked={onlyAvailable} onChange={(event) => setOnlyAvailable(event.target.checked)} />Mostrar solo los disponibles</label>
+        <label className="check"><input type="checkbox" checked={onlyAvailable} onChange={(event) => cambiar({ onlyAvailable: event.target.checked })} />Mostrar solo los disponibles</label>
+        {hasDeals && <label className="check"><input type="checkbox" checked={onlyDeals} onChange={(event) => cambiar({ onlyDeals: event.target.checked })} />Mostrar solo los que están en oferta</label>}
         <div className="field">
           <label htmlFor="filter-sort">Ordenar por</label>
-          <select id="filter-sort" className="select" value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
+          <select id="filter-sort" className="select" value={sort} onChange={(event) => cambiar({ sort: event.target.value as SortMode })}>
             {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => <option key={mode} value={mode}>{SORT_LABELS[mode]}</option>)}
           </select>
         </div>
       </div>
       <footer className="layer-foot">
         <button type="button" className="btn btn-lg btn-primary btn-block" onClick={() => setFiltersOpen(false)}>Ver {visibleProducts.length} {visibleProducts.length === 1 ? 'producto' : 'productos'}</button>
-        {activeFilterCount > 0 && <button type="button" className="btn btn-ghost btn-block" onClick={() => { setMaxPrice(null); setOnlyAvailable(false) }}>Quitar estos filtros</button>}
+        {activeFilterCount > 0 && <button type="button" className="btn btn-ghost btn-block" onClick={() => cambiar({ maxPrice: null, onlyAvailable: false, onlyDeals: false })}>Quitar estos filtros</button>}
       </footer>
     </Layer>
 
@@ -698,13 +740,13 @@ function StorefrontView({ data, initialProductId }: Props) {
     </Layer>
 
     <Layer open={cartOpen} onClose={() => setCartOpen(false)} side="right" label={copy.cartTitle}>
-      <CartPanel title={copy.cartTitle} cart={cart} cartCount={cartCount} subtotal={subtotal} maxForLine={maxForLine} onChange={changeQuantity} onRemove={(key) => setCart((current) => current.filter((item) => lineKey(item) !== key))} onCheckout={openCheckout} onClose={() => setCartOpen(false)} />
+      <CartPanel title={copy.cartTitle} cart={cart} cartCount={cartCount} subtotal={subtotal} maxForLine={maxForLine} onChange={changeQuantity} onRemove={removeLine} categoryOf={categoryOf} onCheckout={openCheckout} onClose={() => setCartOpen(false)} />
     </Layer>
 
     <Layer open={checkoutOpen} onClose={() => setCheckoutOpen(false)} label={confirmation ? 'Pedido recibido' : copy.checkoutTitle} full={!confirmation} width={confirmation ? 480 : 940} dismissible={!submitting} className="checkout-layer">
       {confirmation
         ? <OrderConfirmation orderNumber={confirmation.orderNumber} total={confirmation.total} sharingImage={sharingImage} onWhatsApp={sendOrderText} onShareImage={() => void shareOrderImage()} onOrders={() => { setCheckoutOpen(false); openMyOrders() }} onClose={() => setCheckoutOpen(false)} />
-        : <CheckoutForm title={copy.checkoutTitle} cart={cart} subtotal={subtotal} savedCustomer={savedCustomer} submitting={submitting} error={error} phoneError={phoneError} onSubmit={(event) => void submitOrder(event)} onClose={() => setCheckoutOpen(false)} />}
+        : <CheckoutForm title={copy.checkoutTitle} cart={cart} categoryOf={categoryOf} onEdit={() => { setCheckoutOpen(false); setCartOpen(true) }} subtotal={subtotal} savedCustomer={savedCustomer} submitting={submitting} error={error} phoneError={phoneError} onSubmit={(event) => void submitOrder(event)} onClose={() => setCheckoutOpen(false)} />}
     </Layer>
 
     <Layer open={ordersOpen} onClose={() => setOrdersOpen(false)} label="Mis pedidos" full width={600}>

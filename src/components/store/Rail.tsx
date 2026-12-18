@@ -10,7 +10,9 @@ export function Rail({ label, children }: { label: string; children: ReactNode }
   const measure = () => {
     const track = trackRef.current
     if (!track) return
-    setEdges({ start: track.scrollLeft <= 4, end: track.scrollLeft + track.clientWidth >= track.scrollWidth - 4 })
+    const start = track.scrollLeft <= 4
+    const end = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4
+    setEdges((current) => (current.start === start && current.end === end ? current : { start, end }))
   }
   useEffect(() => { measure() }, [children])
   const move = (direction: number) => trackRef.current?.scrollBy({ left: direction * trackRef.current.clientWidth * 0.85, behavior: 'smooth' })

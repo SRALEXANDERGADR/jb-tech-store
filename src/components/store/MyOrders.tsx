@@ -1,5 +1,6 @@
-import { Check, ClipboardList, Package, RefreshCw } from 'lucide-react'
+import { Check, ClipboardList, RefreshCw } from 'lucide-react'
 import { LayerHead, WhatsAppIcon, money } from '../ui'
+import { Foto } from './Foto'
 import { ORDER_STEPS, STEP_LABEL } from './shared'
 import type { MyOrder } from './shared'
 
@@ -51,7 +52,7 @@ export function MyOrders({ list, loading, error, busy, onReload, onFix, onCancel
               <ul className="mo-items">
                 {order.items.map((item, index) => (
                   <li key={index}>
-                    {item.image ? <img src={item.image} alt="" width={48} height={48} loading="lazy" decoding="async" /> : <span className="mo-noimg" aria-hidden="true"><Package size={18} /></span>}
+                    <Foto src={item.image} size={48} />
                     <span className="mo-item-name">{item.quantity} × {item.name}{item.warranty && <small>Garantía: {item.warranty}</small>}</span>
                     <b className="num">{money(item.price * item.quantity)}</b>
                   </li>

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent } from 'react'
+import type { MouseEvent, PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { Layer } from '../ui'
+import { Foto } from './Foto'
 import type { GalleryItem } from './shared'
 
 /** Carrusel de fotos con deslizamiento nativo (scroll-snap). El número
  * "1/5" se actualiza mientras se desliza; el índice "oficial" (el que
  * cambia la opción elegida) se confirma cuando el dedo se detiene, para
  * no pelear con el desplazamiento suave cuando se toca una miniatura. */
-export function Gallery({ items, index, onIndexChange, alt, className = '', arrows = false, eager = false, onZoom }: {
-  items: GalleryItem[]; index: number; onIndexChange: (index: number) => void; alt: string; className?: string; arrows?: boolean; eager?: boolean
+export function Gallery({ items, index, onIndexChange, alt, category = '', className = '', arrows = false, eager = false, onZoom }: {
+  items: GalleryItem[]; index: number; onIndexChange: (index: number) => void; alt: string; category?: string; className?: string; arrows?: boolean; eager?: boolean
   /** Si se pasa, tocar la foto la abre en grande. */
   onZoom?: (index: number) => void
 }) {
@@ -45,7 +46,7 @@ export function Gallery({ items, index, onIndexChange, alt, className = '', arro
     <div className={`gal ${className}`}>
       <div className="gal-track" ref={trackRef} onScroll={handleScroll}>
         {items.map((item, i) => {
-          const image = <img src={item.image} alt={item.option ? `${alt} — ${item.option}` : alt} width={600} height={600} loading={eager && i === 0 ? 'eager' : 'lazy'} fetchPriority={eager && i === 0 ? 'high' : undefined} decoding="async" draggable={false} />
+          const image = <Foto src={item.image} alt={item.option ? `${alt}, ${item.option}` : alt} category={category} size={600} eager={eager && i === 0} priority={eager && i === 0} texto />
           return onZoom
             ? <button type="button" className="gal-slide" key={`${item.image}-${i}`} onClick={() => onZoom(i)} aria-label={`Ver la foto ${i + 1} en grande`}>{image}</button>
             : <div className="gal-slide" key={`${item.image}-${i}`}>{image}</div>
@@ -62,11 +63,41 @@ export function Gallery({ items, index, onIndexChange, alt, className = '', arro
 
 /** Fotos a pantalla completa. Se pasa de una a otra deslizando o con las
  * flechas; tocar la foto (o el botón de la lupa) la acerca, y acercada se
- * mueve arrastrando. También funciona el gesto de pellizcar del teléfono. */
+ * mueve arrastrando. También funciona pellizcar, y arrastrar la foto hacia
+ * arriba o hacia abajo cierra la ampliación. */
 export function PhotoViewer({ open, items, start, alt, onClose }: { open: boolean; items: GalleryItem[]; start: number; alt: string; onClose: () => void }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(start)
   const [zoomed, setZoomed] = useState(false)
+  // Arrastre vertical para cerrar. Lo horizontal y el pellizco los maneja el
+  // navegador (touch-action en store.css), así que aquí solo llega lo vertical.
+  const arrastre = useRef<{ id: number; x: number; y: number; dy: number } | null>(null)
+  const mover = (dy: number, soltar: boolean) => {
+    const track = trackRef.current
+    if (!track) return
+    track.style.transition = soltar ? 'transform 200ms var(--suave), opacity 200ms var(--suave)' : 'none'
+    track.style.transform = dy ? `translateY(${dy}px) scale(${1 - Math.min(Math.abs(dy), 400) / 2600})` : ''
+    track.style.opacity = dy ? String(1 - Math.min(Math.abs(dy), 400) / 700) : ''
+  }
+  const alTocar = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'touch') return
+    arrastre.current = zoomed || !event.isPrimary ? null : { id: event.pointerId, x: event.clientX, y: event.clientY, dy: 0 }
+  }
+  const alArrastrar = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = arrastre.current
+    if (!drag || drag.id !== event.pointerId) return
+    const dy = event.clientY - drag.y
+    if (!drag.dy && (Math.abs(dy) < 10 || Math.abs(dy) < Math.abs(event.clientX - drag.x))) return
+    drag.dy = dy
+    mover(dy, false)
+  }
+  const alSoltar = () => {
+    const drag = arrastre.current
+    arrastre.current = null
+    if (!drag?.dy) return
+    if (Math.abs(drag.dy) > 96) { onClose(); setTimeout(() => mover(0, false), 240) }
+    else mover(0, true)
+  }
 
   useEffect(() => {
     if (!open) return
@@ -119,10 +150,10 @@ export function PhotoViewer({ open, items, start, alt, onClose }: { open: boolea
         <button type="button" className="icon-btn" onClick={() => toggleZoom()} aria-label={zoomed ? 'Alejar la foto' : 'Acercar la foto'} aria-pressed={zoomed}>{zoomed ? <ZoomOut size={22} aria-hidden="true" /> : <ZoomIn size={22} aria-hidden="true" />}</button>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar las fotos"><X size={24} aria-hidden="true" /></button>
       </div>
-      <div className={`viewer-track ${zoomed ? 'is-zoomed' : ''}`} ref={trackRef} onScroll={handleScroll}>
+      <div className={`viewer-track ${zoomed ? 'is-zoomed' : ''}`} ref={trackRef} onScroll={handleScroll} onPointerDown={alTocar} onPointerMove={alArrastrar} onPointerUp={alSoltar} onPointerCancel={alSoltar}>
         {items.map((item, i) => (
           <div className={`viewer-slide ${zoomed && i === index ? 'zoomed' : ''}`} key={`${item.image}-${i}`}>
-            <img src={item.image} alt={item.option ? `${alt} — ${item.option}` : alt} draggable={false} onClick={toggleZoom} />
+            <img src={item.image} alt={item.option ? `${alt}, ${item.option}` : alt} draggable={false} decoding="async" onClick={toggleZoom} />
           </div>
         ))}
       </div>
