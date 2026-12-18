@@ -53,8 +53,12 @@
 @media (min-width: 768px) { .store .hdr-tema { display: block; } }
 @media (min-width: 900px) { .store .hdr-orders, .store .hdr-wa { display: inline-grid; } }
 @media (min-width: 1024px) {
-  .store .hdr-menu { display: none; }
   .store .hdr-in { gap: 16px; padding: 0 24px; }
+  /* El menú también sale en computadora: ahí está el acceso al panel. */
+  .store .hdr-menu { flex: none; margin: 0 -10px 0 -10px; }
+}
+/* Con menos ancho los enlaces dejarían sin espacio al buscador; están en el menú. */
+@media (min-width: 1200px) {
   .store .hdr-nav { display: flex; gap: 2px; margin-left: 8px; }
   .store .hdr-nav a {
     display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: var(--r-10);
@@ -579,6 +583,11 @@ button.gal-slide:focus-visible { box-shadow: inset 0 0 0 3px var(--azul); border
 .st-menu-wa { margin-top: 18px; }
 .st-menu-admin { display: block; margin-top: 10px; padding: 12px; color: var(--texto-3); font-size: var(--t-13); text-align: center; text-decoration: underline; text-underline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) { .st-menu-body li > *:hover { background: var(--neutro-suave); } }
+/* En computadora el acceso al panel queda siempre a la vista, abajo, sin tener que bajar por el menú. */
+@media (min-width: 1024px) {
+  .st-menu-body { padding-bottom: 0; }
+  .st-menu-admin { position: sticky; bottom: 0; margin: 10px -10px 0; padding: 15px 12px; background: var(--blanco); border-top: 1px solid var(--linea); color: var(--azul-texto); font-size: var(--t-14); font-weight: 600; }
+}
 
 /* ─────────────────────────── Buscador ─────────────────────────── */
 .sr-bar { display: flex; align-items: center; gap: 2px; flex: none; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px 4px; border-bottom: 1px solid var(--linea); }

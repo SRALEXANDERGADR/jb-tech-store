@@ -15,6 +15,13 @@ for (const [tam, opciones] of Object.entries({ movil: { viewport: { width: 390, 
   const total = async () => Number((await page.locator('.store .toolbar-count strong').innerText()).trim())
   const todos = await total()
 
+  // Menú con el acceso al panel, también en computadora
+  await page.locator('.hdr-menu').click(); await page.waitForTimeout(500)
+  const acceso = page.locator('.st-menu a[href="/admin"]')
+  if (tam === 'movil') await acceso.scrollIntoViewIfNeeded()
+  ok(`[${tam}] el menú abre y deja a la vista la entrada al panel`, await acceso.evaluate((e) => { const r = e.getBoundingClientRect(); return r.height >= 40 && r.top >= 0 && r.bottom <= innerHeight + 1 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }))
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500)
+
   // Categorías
   await page.locator('.store .cat-chips .chip', { hasText: 'Teléfonos' }).click(); await page.waitForTimeout(300)
   const tel = await total(); const tarjetas = await page.locator('.store .grid .pcard').count()
