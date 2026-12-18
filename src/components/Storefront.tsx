@@ -704,7 +704,6 @@ function StorefrontView({ data, initialProductId }: Props) {
         </ul>
         <SelectorTema className="st-menu-tema" />
         <a className="btn btn-whatsapp btn-block st-menu-wa" href={whatsappUrl} target="_blank" rel="noreferrer"><WhatsAppIcon size={19} />Escribir por WhatsApp</a>
-        <Link className="st-menu-admin" to="/admin">Entrar al panel administrativo</Link>
       </nav>
     </Layer>
 

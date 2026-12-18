@@ -15,6 +15,13 @@ for (const [tam, opciones] of Object.entries({ movil: { viewport: { width: 390, 
   const total = async () => Number((await page.locator('.store .toolbar-count strong').innerText()).trim())
   const todos = await total()
 
+  // Menú en los dos tamaños, con sus opciones y sin enlaces al panel: ahí solo se entra escribiendo /admin
+  await page.locator('.hdr-menu').click(); await page.waitForTimeout(500)
+  const opcionesMenu = (await page.locator('.st-menu li').allInnerTexts()).map((x) => x.trim())
+  ok(`[${tam}] el menú abre con todas sus opciones`, ['Teléfonos', 'Todo el catálogo', 'Ofertas', 'Mis pedidos', 'Cómo comprar', 'Preguntas frecuentes', 'Contacto', 'Políticas', 'Términos y condiciones', 'Compartir la tienda'].every((x) => opcionesMenu.includes(x)), `${opcionesMenu.length} opciones`)
+  ok(`[${tam}] la tienda no enseña ninguna entrada al panel`, await page.evaluate(() => !document.querySelector('a[href*="/admin"]') && !/panel administrativo/i.test(document.body.innerText)))
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500)
+
   // Categorías
   await page.locator('.store .cat-chips .chip', { hasText: 'Teléfonos' }).click(); await page.waitForTimeout(300)
   const tel = await total(); const tarjetas = await page.locator('.store .grid .pcard').count()
