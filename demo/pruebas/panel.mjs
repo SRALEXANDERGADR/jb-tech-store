@@ -206,6 +206,24 @@ await paso('Textos: guardar un cambio', async () => {
   ok(await page.locator('.adm-content label.field', { hasText: 'Eslogan' }).locator('input').inputValue() === original, 'el texto original quedó restaurado')
 })
 
+await paso('Textos: enlace directo de Facebook', async () => {
+  // Direcciones inventadas para la prueba: se leen, pero nunca se abren.
+  const enTienda = async () => { const t = await ctx.newPage(); await t.goto(BASE + '/', { waitUntil: 'networkidle' }); const h = await t.evaluate(() => [...document.querySelectorAll('.contact-social a')].find((a) => /Facebook/.test(a.textContent))?.href ?? ''); await t.close(); return h }
+  await ir('contenido')
+  const caja = () => page.locator('.adm-content label.field', { hasText: 'Enlace de la página de Facebook' }).locator('input')
+  const estado = () => page.locator('.adm-content-group:has(#adm-textos-contacto) .notice')
+  const original = await caja().inputValue()
+  ok((await estado().innerText()).includes('es un nombre, no un enlace') && await enTienda() === '', 'con solo el nombre, el panel avisa y la tienda no enseña un enlace equivocado')
+  const casos = [['https://www.facebook.com/search/top?q=jb', ''], ['https://instagram.com/pagina.de.prueba', ''], ['https://facebook.com.otro-sitio.test/pagina', ''], ['https://www.facebook.com/share/p/1AbCdEfG/', ''], ['m.facebook.com/pagina.de.prueba?mibextid=abc', 'https://www.facebook.com/pagina.de.prueba'], ['https://www.facebook.com/profile.php?id=100000000000000&sk=about', 'https://www.facebook.com/profile.php?id=100000000000000'], ['https://www.facebook.com/share/1AbCdEfG/', 'https://www.facebook.com/share/1AbCdEfG'], ['@pagina.de.prueba', 'https://www.facebook.com/pagina.de.prueba']]
+  const malos = []
+  for (const [texto, espero] of casos) { await caja().fill(texto); await espera(80); const boton = page.locator('.adm-probar'); const sale = await boton.count() ? await boton.getAttribute('href') : ''; if (sale !== espero) malos.push(`${texto} dio ${sale || 'nada'}`) }
+  ok(malos.length === 0, `reconoce los ${casos.length} tipos de dirección probados`, malos.join(' | '))
+  await caja().fill('https://www.facebook.com/pagina.de.prueba/?ref=prueba'); await page.locator('.adm-savebar button').click(); await espera(1800)
+  ok(await enTienda() === 'https://www.facebook.com/pagina.de.prueba', 'al guardar el enlace, la tienda lleva directo a esa página')
+  await ir('contenido'); await caja().fill(original); await page.locator('.adm-savebar button').click(); await espera(1800); await ir('contenido')
+  ok(await caja().inputValue() === original && await enTienda() === '', 'el valor original quedó restaurado')
+})
+
 await paso('Cliente: papelera con «Deshacer»', async () => {
   await ir('clientes'); await buscar(CLIENTE)
   const fila = () => page.locator(movil || ancho < 1280 ? '.adm-customer' : '.adm-table tbody tr', { hasText: CLIENTE })

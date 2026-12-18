@@ -32,19 +32,34 @@ for (const [tam, opciones] of Object.entries({ movil: { viewport: { width: 390, 
   const fotos = await p.evaluate(() => [...document.querySelectorAll('.store .grid .pcard .gal-slide:first-child img')].filter((i) => /\.(jpg|webp)$/.test(i.src)).map((i) => ({ r: +(i.naturalWidth / i.naturalHeight).toFixed(2), entera: getComputedStyle(i).objectFit === 'contain', lleno: Boolean(i.previousElementSibling?.matches('.foto-borde')) || Math.abs(i.naturalWidth / i.naturalHeight - 1) < 0.04, cuadro: Math.abs(i.closest('.pcard-media').getBoundingClientRect().width - i.closest('.pcard-media').getBoundingClientRect().height) < 1.5 })))
   ok(`[${tam}] las fotos de distinta proporción salen enteras y sin franjas`, fotos.length > 2 && fotos.every((f) => f.entera && f.lleno && f.cuadro), `proporciones ${fotos.map((f) => f.r).join(', ')}`)
 
-  // Garantía: la ficha solo la promete si el producto la tiene.
+  // Garantía: cada ficha dice la duración registrada o invita a preguntar.
+  const CONSULTA = 'Consulta con nosotros las condiciones de garantía de este artículo'
+  const general = await p.evaluate(() => ({ portada: document.querySelector('.hero-desc').textContent, beneficios: document.querySelector('.benefits').textContent, preguntas: document.querySelector('.faq').textContent, meta: document.querySelector('meta[property="og:description"]').content }))
+  ok(`[${tam}] portada, beneficios y preguntas dicen que la garantía varía según el producto`, [general.portada, general.beneficios, general.preguntas].every((t) => t.includes('La garantía comercial puede variar según el producto.')) && !/con garantía/.test(Object.values(general).join(' ')))
   const productos = await p.evaluate(() => [...document.querySelectorAll('.store .grid .pcard-name a')].map((a) => a.getAttribute('href')))
   let con = 0, sin = 0, mal = []
   for (const ruta of productos) {
     await p.goto(BASE + ruta, { waitUntil: 'load' }); await p.locator('.pd-specs').waitFor()
-    const d = await p.evaluate(() => ({ etiqueta: [...document.querySelectorAll('.pd-status .badge')].some((e) => /Garantía/.test(e.textContent)), ventajas: document.querySelector('.pd-trust').textContent, fila: [...document.querySelectorAll('.pd-specs div')].find((e) => /Garantía/.test(e.textContent))?.querySelector('dd').textContent }))
-    if (d.etiqueta) { con++; if (!/Garantía: /.test(d.ventajas) || /no tiene/.test(d.fila)) mal.push(ruta) } else { sin++; if (/garant/i.test(d.ventajas) || !/no tiene garantía/.test(d.fila)) mal.push(ruta) }
+    const d = await p.evaluate(() => ({ etiqueta: [...document.querySelectorAll('.pd-status .badge')].map((e) => e.textContent).find((t) => /^Garantía: /.test(t)), ventajas: document.querySelector('.pd-trust').textContent, fila: [...document.querySelectorAll('.pd-specs div')].find((e) => /Garantía/.test(e.textContent))?.querySelector('dd').textContent }))
+    if (d.etiqueta) { con++; if (!d.ventajas.includes(d.etiqueta) || d.etiqueta !== `Garantía: ${d.fila}`) mal.push(ruta) } else { sin++; if (!d.ventajas.includes(CONSULTA) || d.fila !== CONSULTA) mal.push(ruta) }
   }
-  ok(`[${tam}] la ficha solo promete garantía si el producto la tiene`, con > 0 && sin > 0 && mal.length === 0, `${con} con garantía, ${sin} sin garantía ${mal.join(' ')}`)
+  ok(`[${tam}] cada ficha muestra la duración de su garantía o invita a consultarla`, con > 0 && sin > 0 && mal.length === 0, `${con} con garantía, ${sin} sin registrar ${mal.join(' ')}`)
+  await p.goto(BASE + '/politicas', { waitUntil: 'networkidle' })
+  const politicas = await p.locator('.legal-page').innerText()
+  ok(`[${tam}] las políticas dicen que la garantía varía y respetan la ley dominicana`, politicas.includes('puede variar según el producto') && politicas.includes('Ley 358-05') && politicas.includes('no sustituye ni limita los derechos'))
+
+  // Las animaciones no hacen esperar: se puede tocar un producto apenas abre la página.
+  await p.goto(BASE + '/', { waitUntil: 'networkidle' })
+  await p.evaluate(() => document.querySelector('#tienda .grid').scrollIntoView({ block: 'start', behavior: 'instant' }))
+  const tardo = await p.evaluate(() => new Promise((fin) => { const t0 = performance.now(); document.querySelector('#tienda .grid .pcard-name a').click(); const mirar = () => (document.querySelector('.pd-bar') ? fin(Math.round(performance.now() - t0)) : requestAnimationFrame(mirar)); mirar() }))
+  ok(`[${tam}] un producto que todavía está entrando ya se puede abrir`, tardo < 500, `${tardo} ms`)
   ok(`[${tam}] sin errores en la consola (detalles)`, errores.length === 0, errores.slice(0, 3).join(' | '))
   await ctx.close()
 }
 // Quien pide menos movimiento en su aparato lo ve todo quieto desde el principio.
 const quieto = await nav.newPage({ reducedMotion: 'reduce' }); await quieto.goto(BASE + '/', { waitUntil: 'networkidle' })
 ok('[accesibilidad] con «reducir movimiento» nada espera ni se esconde', (await quieto.locator('[data-espera]').count()) === 0)
+await quieto.evaluate(() => scrollTo({ top: 1500, behavior: 'instant' })); await quieto.locator('#tienda .pcard-name a').first().click(); await quieto.locator('.pd-bar').waitFor()
+const moviendo = await quieto.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().duration > 20).length)
+ok('[accesibilidad] con «reducir movimiento» la ficha también abre quieta', moviendo === 0, `${moviendo} animaciones`)
 await nav.close()
