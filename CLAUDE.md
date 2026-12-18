@@ -179,3 +179,9 @@ Las cuentas no cambiaron: se repitieron 896 operaciones al azar en la versión a
 - Un aviso para la pantalla se lanza con `throw new Error('…')` normal. Cualquier otro tipo de error sale como un mensaje general y el detalle queda en los registros de Cloudflare.
 - **Copias ligeras de las fotos** (`src/lib/fotos.ts`, `src/lib/ancho.ts`): cada foto de R2 tiene una copia de 640 px (tarjetas) y otra de 1280 px (ficha) en `mini/`, que se piden con `/fotos/<nombre>?ancho=640`. Las hace el navegador del panel al subir la foto. La original no se toca y es la que sale al ampliar. Para las fotos de antes, Productos enseña un aviso con el botón «Crear copias ligeras»: se toca una sola vez.
 - `public/_headers`: los archivos de la tienda se guardan en el teléfono del cliente entre visitas.
+
+## Instalar la tienda como app (rama `arreglos/instalar-app`)
+- El menú de la tienda tiene **«Instalar la app»** (`src/components/instalar.tsx`). Si el navegador ofrece su ventana de instalar, la abre; si no, enseña los pasos de ese teléfono y navegador (iPhone con Safari o Chrome, Android, Samsung Internet, computadora, y abierto dentro de Instagram o Facebook). No sale si ya se abrió como app. El panel usa los mismos pasos en «App y avisos de pedidos».
+- **En iPhone ninguna página puede instalarse con un botón:** siempre es Compartir y «Agregar a Inicio». Los nombres de las opciones salen de las páginas de ayuda de Apple, Google y Microsoft en español; si cambian, se corrigen en `pasosDelAparato()`.
+- En un aparato con JB Admin instalada, Chrome puede no ofrecer instalar la tienda, porque la app del panel abarca todo el sitio (`scope: "/"`, decisión del dueño; ver el punto 5).
+- Pruebas: `node demo/probar.mjs instalar`.

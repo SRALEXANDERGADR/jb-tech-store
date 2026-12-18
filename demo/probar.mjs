@@ -1,7 +1,7 @@
 // Ejecuta todas las pruebas contra la tienda de esta computadora y enseña el
 // resultado de cada una. Antes hay que encenderla:  node demo/iniciar.mjs
 //   node demo/probar.mjs            todas
-//   node demo/probar.mjs tienda     solo un grupo: tienda, detalles, atras, panel, teclado, app
+//   node demo/probar.mjs tienda     solo un grupo: tienda, detalles, atras, panel, teclado, app, instalar
 // Deja el resultado en demo/resultados.txt. No toca nada real ni envía mensajes.
 import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -16,6 +16,7 @@ const GRUPOS = [
   ['panel', 'Panel en computadora (1366 px)', 'panel.mjs', '1366'],
   ['teclado', 'Panel solo con el teclado', 'teclado.mjs'],
   ['app', 'Fotos, instalación y avisos simulados', 'app.mjs'],
+  ['instalar', '«Instalar la app» en cada teléfono y navegador', 'instalar.mjs'],
 ]
 try { await fetch('http://127.0.0.1:3100/') } catch { console.log('La prueba local está apagada. Enciéndela primero con: node demo/iniciar.mjs'); process.exit(1) }
 

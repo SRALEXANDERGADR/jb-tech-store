@@ -580,7 +580,9 @@ button.gal-slide:focus-visible { box-shadow: inset 0 0 0 3px var(--azul); border
 .st-menu-body li > * > svg:last-child { flex: none; margin-left: auto; color: var(--texto-3); }
 .st-menu-body li > *:active { background: var(--neutro-suave); }
 .st-menu-tema { margin: 18px 4px 0; }
+.st-menu-inst { margin-top: 18px; }
 .st-menu-wa { margin-top: 18px; }
+.st-menu-inst + .st-menu-wa { margin-top: 10px; }
 @media (hover: hover) and (pointer: fine) { .st-menu-body li > *:hover { background: var(--neutro-suave); } }
 
 /* ─────────────────────────── Buscador ─────────────────────────── */

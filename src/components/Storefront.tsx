@@ -8,6 +8,7 @@ import {
 import { cancelMyOrder, createOrder, getMyOrders, type CartLine } from '@/lib/store'
 import { errorText } from '@/lib/errores'
 import { optionPrice, optionStock, priceRange, resolveOption, tracksOptionStock, variantFor, lineName } from '@/lib/variants'
+import { IconoInstalar, useInstalarTienda } from './instalar'
 import { ShareButton } from './ShareButton'
 import { ConfirmProvider, Layer, LayerHead, ToastProvider, WhatsAppIcon, money, useConfirm, useToast } from './ui'
 import { CartPanel, CheckoutForm, OrderConfirmation, OrderReceipt, lineKey } from './store/Checkout'
@@ -79,6 +80,7 @@ function StorefrontView({ data, initialProductId }: Props) {
 
   const hasDeals = useMemo(() => products.some((product) => product.originalPrice > product.price), [products])
   const [menuOpen, setMenuOpen] = useState(false)
+  const { instalada, instalar, hoja: hojaInstalar } = useInstalarTienda(() => notify({ title: 'Enlace de la tienda copiado', tone: 'success' }))
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -712,9 +714,12 @@ function StorefrontView({ data, initialProductId }: Props) {
           <li><button type="button" onClick={() => void shareStore()}>Compartir la tienda<Share2 size={17} aria-hidden="true" /></button></li>
         </ul>
         <SelectorTema className="st-menu-tema" />
+        {!instalada && <button type="button" className="btn btn-secondary btn-block st-menu-inst" onClick={() => { setMenuOpen(false); void instalar() }}><IconoInstalar size={19} aria-hidden="true" />Instalar la app</button>}
         <a className="btn btn-whatsapp btn-block st-menu-wa" href={whatsappUrl} target="_blank" rel="noreferrer"><WhatsAppIcon size={19} />Escribir por WhatsApp</a>
       </nav>
     </Layer>
+
+    {hojaInstalar}
 
     <Layer open={searchOpen} onClose={() => setSearchOpen(false)} label="Buscar productos" full width={680} className="search-layer">
       <SearchPanel
