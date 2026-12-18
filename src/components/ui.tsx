@@ -5,11 +5,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Check, CircleHelp, Minus, Plus, X } from 'lucide-react'
+import { ajustarHistorial, openLayers } from './atras'
 
 // ─── Capas ─────────────────────────────────────────────────────────────
 // Varias capas pueden estar abiertas a la vez (la ficha de un producto y,
 // encima, el carrito). Solo la de arriba responde a Escape y al tabulador.
-const openLayers: number[] = []
 let layerSeq = 0
 let scrollLocks = 0
 
@@ -49,11 +49,13 @@ type LayerProps = {
   full?: boolean
   /** false = no se cierra con Escape ni tocando fuera (mientras se guarda algo). */
   dismissible?: boolean
+  /** Qué hace el botón «atrás». Si no se indica, cierra la capa cuando `dismissible` lo permite. */
+  onBack?: () => void
   className?: string
   children: ReactNode
 }
 
-export function Layer({ open, onClose, side = 'sheet', label, width, full = false, dismissible = true, className = '', children }: LayerProps) {
+export function Layer({ open, onClose, side = 'sheet', label, width, full = false, dismissible = true, onBack, className = '', children }: LayerProps) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
   const [order, setOrder] = useState(0)
@@ -62,6 +64,8 @@ export function Layer({ open, onClose, side = 'sheet', label, width, full = fals
   closeRef.current = onClose
   const dismissibleRef = useRef(dismissible)
   dismissibleRef.current = dismissible
+  const backRef = useRef(onBack)
+  backRef.current = onBack
 
   useEffect(() => {
     if (open) {
@@ -77,8 +81,9 @@ export function Layer({ open, onClose, side = 'sheet', label, width, full = fals
   useEffect(() => {
     if (!open) return
     const id = ++layerSeq
-    openLayers.push(id)
+    openLayers.push({ id, atras: () => { if (backRef.current) backRef.current(); else if (dismissibleRef.current) closeRef.current() } })
     setOrder(openLayers.length)
+    ajustarHistorial()
     const previous = document.activeElement as HTMLElement | null
     lockScroll()
     const focusTimer = setTimeout(() => {
@@ -86,7 +91,7 @@ export function Layer({ open, onClose, side = 'sheet', label, width, full = fals
       if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true })
     }, 40)
     const onKey = (event: KeyboardEvent) => {
-      if (openLayers[openLayers.length - 1] !== id) return
+      if (openLayers[openLayers.length - 1]?.id !== id) return
       if (event.key === 'Escape' && dismissibleRef.current) { event.stopPropagation(); closeRef.current() }
       if (event.key === 'Tab') keepFocusInside(event, panelRef.current)
     }
@@ -94,8 +99,9 @@ export function Layer({ open, onClose, side = 'sheet', label, width, full = fals
     return () => {
       clearTimeout(focusTimer)
       document.removeEventListener('keydown', onKey)
-      const at = openLayers.indexOf(id)
+      const at = openLayers.findIndex((capa) => capa.id === id)
       if (at >= 0) openLayers.splice(at, 1)
+      ajustarHistorial()
       unlockScroll()
       if (previous && document.contains(previous)) previous.focus({ preventScroll: true })
     }

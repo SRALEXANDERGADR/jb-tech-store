@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ComponentType, FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { AlertTriangle, Check, ChevronDown, Info, Phone, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
-import { Layer, LayerHead, WhatsAppIcon } from '@/components/ui'
+import { Layer, LayerHead, WhatsAppIcon, useConfirm } from '@/components/ui'
 import { STATUS_LABEL, money, shortDate, telLink, whatsappLink } from './modelo'
 import type { LotStatus, Purchase } from './modelo'
 
@@ -155,15 +155,30 @@ type FormularioProps = {
 
 /** Formulario en un panel lateral (pantalla completa en el teléfono): título
  * arriba, campos en el medio y los botones Guardar y Cancelar siempre a la
- * vista abajo. No se cierra al tocar fuera, para no perder lo escrito. */
+ * vista abajo. No se cierra al tocar fuera, para no perder lo escrito; y si
+ * ya se cambió algo, la X, Escape y el botón «atrás» preguntan antes. */
 export function Formulario({ open, title, subtitle, onClose, onSubmit, busy, submitLabel, busyLabel = 'Guardando…', submitDisabled, error, wide, children }: FormularioProps) {
+  const confirm = useConfirm()
+  const tocado = useRef(false)
+  const preguntando = useRef(false)
+  useEffect(() => { if (open) tocado.current = false }, [open])
+  const salir = async () => {
+    if (busy || preguntando.current) return
+    if (tocado.current) {
+      preguntando.current = true
+      const ok = await confirm({ title: '¿Salir sin guardar?', message: 'Lo que cambiaste en este formulario se pierde.', confirmLabel: 'Salir sin guardar', cancelLabel: 'Seguir aquí', danger: true })
+      preguntando.current = false
+      if (!ok) return
+    }
+    onClose()
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key === 'Escape' && !busy && !(event.target instanceof HTMLSelectElement)) { event.stopPropagation(); onClose() }
+    if (event.key === 'Escape' && !(event.target instanceof HTMLSelectElement)) { event.stopPropagation(); void salir() }
   }
   return (
-    <Layer open={open} onClose={onClose} side="right" label={title} dismissible={false} className={`adm-layer adm-drawer ${wide ? 'adm-drawer-wide' : ''}`}>
-      <LayerHead title={title} subtitle={subtitle} onClose={busy ? undefined : onClose} />
-      <form className="adm-form" onSubmit={onSubmit} onKeyDown={onKeyDown}>
+    <Layer open={open} onClose={onClose} side="right" label={title} dismissible={false} onBack={() => void salir()} className={`adm-layer adm-drawer ${wide ? 'adm-drawer-wide' : ''}`}>
+      <LayerHead title={title} subtitle={subtitle} onClose={busy ? undefined : () => void salir()} />
+      <form className="adm-form" onSubmit={onSubmit} onKeyDown={onKeyDown} onChange={() => { tocado.current = true }}>
         <div className="layer-body adm-form-body">{children}</div>
         <footer className="layer-foot adm-form-foot">
           {error && <Aviso tone="danger" role="alert">{error}</Aviso>}

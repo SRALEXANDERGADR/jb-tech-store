@@ -10,6 +10,7 @@ import {
 } from '@/lib/store'
 import { invoiceImage } from '@/lib/invoiceImage'
 import { optionFromName } from '@/lib/variants'
+import { trasCerrarCapas } from '@/components/atras'
 import { useConfirm, useToast } from '@/components/ui'
 import { ensurePushActive, setAdminManifest } from './AppAvisos'
 import {
@@ -187,7 +188,21 @@ export function usePanel() {
 
   /** Cambia de sección. La dirección queda con ?tab=… para que al recargar
    * (o al volver a la app) se abra la misma sección. */
+  // «Atrás» en el teléfono: desde cualquier sección vuelve a Inicio, y desde
+  // Inicio sale del panel, como en una app.
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.pathname !== '/admin') return
+      const wanted = new URLSearchParams(window.location.search).get('tab')
+      const next = wanted && (TAB_IDS as string[]).includes(wanted) ? (wanted as Tab) : 'resumen'
+      setTab((current) => { if (current !== next) { setQuery(''); setNotice(''); setError('') } return next })
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
   function goTab(id: Tab, options: { catalog?: CatalogFilter; orders?: OrderFilter } = {}) {
+    const desdeInicio = tab === 'resumen' && id !== 'resumen'
     setTab(id)
     setQuery('')
     setCatalogFilter(options.catalog ?? 'todos')
@@ -198,7 +213,16 @@ export function usePanel() {
     setCustomerLimit(PAGE.customers)
     setNotice('')
     setError('')
-    try { window.history.replaceState(window.history.state, '', id === 'resumen' ? '/admin' : `/admin?tab=${id}`) } catch { /* la sección cambia igual */ }
+    trasCerrarCapas((abiertas) => {
+      if (window.location.pathname !== '/admin') return
+      const url = id === 'resumen' ? '/admin' : `/admin?tab=${id}`
+      try {
+        if (desdeInicio && abiertas === 0) {
+          const state = window.history.state ?? {}
+          window.history.pushState({ ...state, __TSR_index: (Number(state.__TSR_index) || 0) + 1 }, '', url)
+        } else window.history.replaceState(window.history.state, '', url)
+      } catch { /* la sección cambia igual */ }
+    })
     window.scrollTo({ top: 0 })
   }
 
