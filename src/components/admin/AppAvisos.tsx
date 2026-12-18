@@ -211,7 +211,7 @@ export function AppAndNotifications() {
   })
 
   const allSet = installed && state === 'activo'
-  const open = expanded ?? (state !== 'cargando' && !allSet)
+  const open = expanded ?? false
   const summary = state === 'cargando' ? 'Revisando este aparato…'
     : allSet ? 'App instalada y avisos activos en este aparato.'
     : !installed && state !== 'activo' ? 'Instala la app y activa los avisos para enterarte de cada pedido.'
@@ -226,6 +226,7 @@ export function AppAndNotifications() {
           <strong>App y avisos de pedidos</strong>
           <span>{allSet && <Check size={14} aria-hidden="true" />}{summary}</span>
         </span>
+        {state !== 'cargando' && !allSet && !open && <span className="badge badge-info">Activar</span>}
         <ChevronDown size={20} aria-hidden="true" className="adm-app-chevron" />
       </button>
 
@@ -274,7 +275,7 @@ export function AppAndNotifications() {
                 {devices.map((device) => (
                   <li key={device.id}>
                     <Smartphone size={16} aria-hidden="true" />
-                    <span>{device.label || 'Aparato'}{device.endpoint === endpoint ? ' (este)' : ''} · desde {shortDate(device.createdAt)}</span>
+                    <span>{device.label || 'Aparato'}{device.endpoint === endpoint ? ' (este)' : ''}, desde {shortDate(device.createdAt)}</span>
                     <button type="button" className="icon-btn icon-btn-sm" aria-label={`Dejar de avisar a ${device.label || 'ese aparato'}`} disabled={working} onClick={() => removeDevice(device)}><X size={16} aria-hidden="true" /></button>
                   </li>
                 ))}

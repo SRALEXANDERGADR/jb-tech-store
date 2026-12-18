@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Ellipsis, Eye, EyeOff, Handshake, House, LoaderCircle, LogOut, Package, ReceiptText, RefreshCw, Store, Trash2, TriangleAlert, Type, Users, Wallet } from 'lucide-react'
+import { ChevronRight, Ellipsis, Eye, EyeOff, Handshake, House, LoaderCircle, LogOut, Package, ReceiptText, RefreshCw, Store, Trash2, TriangleAlert, Type, Users, Wallet } from 'lucide-react'
 import { ConfirmProvider, Layer, LayerHead, ToastProvider } from '@/components/ui'
 import { Clientes } from './admin/Clientes'
 import type { Ctx } from './admin/contexto'
@@ -27,21 +27,22 @@ import { Aviso } from './admin/piezas'
 import { Productos } from './admin/Productos'
 import { Socios } from './admin/Socios'
 import { Textos } from './admin/Textos'
+import { SelectorTema } from './tema'
 import { usePanel } from './admin/usePanel'
 import type { PanelState } from './admin/usePanel'
 
 type Icono = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>
-type Seccion = { id: Tab; label: string; icon: Icono }
+type Seccion = { id: Tab; label: string; icon: Icono; para: string }
 
 const SECCIONES: Seccion[] = [
-  { id: 'resumen', label: 'Inicio', icon: House },
-  { id: 'pedidos', label: 'Pedidos', icon: ReceiptText },
-  { id: 'catalogo', label: 'Productos', icon: Package },
-  { id: 'finanzas', label: 'Finanzas', icon: Wallet },
-  { id: 'socios', label: 'Socios', icon: Handshake },
-  { id: 'clientes', label: 'Clientes', icon: Users },
-  { id: 'contenido', label: 'Textos', icon: Type },
-  { id: 'papelera', label: 'Papelera', icon: Trash2 },
+  { id: 'resumen', label: 'Inicio', icon: House, para: 'Lo que hay que atender hoy' },
+  { id: 'pedidos', label: 'Pedidos', icon: ReceiptText, para: 'Pedidos, pagos y facturas' },
+  { id: 'catalogo', label: 'Productos', icon: Package, para: 'Catálogo, fotos e inventario' },
+  { id: 'finanzas', label: 'Finanzas', icon: Wallet, para: 'Tu dinero y tus ganancias' },
+  { id: 'socios', label: 'Socios', icon: Handshake, para: 'Su dinero y lo que les toca' },
+  { id: 'clientes', label: 'Clientes', icon: Users, para: 'Teléfonos, direcciones y compras' },
+  { id: 'contenido', label: 'Textos', icon: Type, para: 'Lo que dice la tienda y tus datos' },
+  { id: 'papelera', label: 'Papelera', icon: Trash2, para: 'Recuperar lo que borraste' },
 ]
 /** En el teléfono, las cuatro primeras van en la barra de abajo y las demás en «Más». */
 const EN_BARRA = 4
@@ -112,6 +113,7 @@ function Acceso({ s }: { s: PanelState }) {
           {s.error && <p className="adm-login-error" id="adm-clave-error" role="alert"><TriangleAlert size={16} aria-hidden="true" />{s.error}</p>}
           <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={s.busy}>{s.busy ? 'Entrando…' : 'Entrar'}</button>
         </form>
+        <SelectorTema className="adm-login-tema" />
         <Link to="/" className="adm-login-back"><Store size={17} aria-hidden="true" />Ver la tienda</Link>
       </main>
     </div>
@@ -126,7 +128,8 @@ function Marco({ ctx }: { ctx: Ctx }) {
   const contador = (id: Tab) => (id === 'pedidos' ? pendingOrders : id === 'papelera' ? trashTotal : 0)
   const nombreContador = (id: Tab, count: number) => (id === 'pedidos' ? (count === 1 ? '1 pendiente' : `${count} pendientes`) : `${count} en la papelera`)
   const enMas = SECCIONES.slice(EN_BARRA)
-  const avisosEnMas = enMas.reduce((sum, seccion) => sum + contador(seccion.id), 0)
+  // Si la sección abierta vive en «Más», la barra de abajo dice cuál es.
+  const abiertaEnMas = enMas.find((seccion) => seccion.id === tab)
 
   // Con un formulario abierto, el error sale dentro del formulario.
   const formularioAbierto = Boolean(
@@ -165,6 +168,7 @@ function Marco({ ctx }: { ctx: Ctx }) {
           </ul>
         </nav>
         <div className="adm-side-foot">
+          <SelectorTema className="adm-side-tema" />
           <Link to="/" className="adm-nav-item"><Store size={20} aria-hidden="true" /><span>Ver la tienda</span></Link>
           <button type="button" className="adm-nav-item" onClick={salir}><LogOut size={20} aria-hidden="true" /><span>Cerrar sesión</span></button>
         </div>
@@ -201,31 +205,35 @@ function Marco({ ctx }: { ctx: Ctx }) {
             </button>
           )
         })}
-        <button type="button" className="adm-tab" aria-current={enMas.some((seccion) => seccion.id === tab) ? 'page' : undefined} aria-haspopup="dialog" aria-expanded={mas} onClick={() => setMas(true)}>
-          <span className="adm-tab-icon"><Ellipsis size={22} aria-hidden="true" />{avisosEnMas > 0 && <span className="adm-tab-count num is-quiet"><span aria-hidden="true">{avisosEnMas > 99 ? '99+' : avisosEnMas}</span><span className="sr-only">{avisosEnMas} en la papelera</span></span>}</span>
-          <span>Más</span>
+        <button type="button" className="adm-tab" aria-current={abiertaEnMas ? 'page' : undefined} aria-haspopup="dialog" aria-expanded={mas} aria-label={abiertaEnMas ? `Más secciones. Estás en ${abiertaEnMas.label}` : 'Más secciones'} onClick={() => setMas(true)}>
+          <span className="adm-tab-icon">{abiertaEnMas ? <abiertaEnMas.icon size={22} aria-hidden="true" /> : <Ellipsis size={22} aria-hidden="true" />}</span>
+          <span>{abiertaEnMas ? abiertaEnMas.label : 'Más'}</span>
         </button>
       </nav>
 
       <Layer open={mas} onClose={() => setMas(false)} label="Más secciones" className="adm-layer adm-more-sheet">
-        <LayerHead title="Más" onClose={() => setMas(false)} />
+        <LayerHead title="Más secciones" onClose={() => setMas(false)} />
         <div className="layer-body">
-          <ul className="adm-more-grid">
-            {enMas.map(({ id, label, icon: Icon }) => {
+          <ul className="adm-more-list">
+            {enMas.map(({ id, label, para, icon: Icon }) => {
               const count = contador(id)
               return (
                 <li key={id}>
                   <button type="button" className="adm-more-item" aria-current={tab === id ? 'page' : undefined} onClick={() => ir(id)}>
-                    <Icon size={24} aria-hidden="true" />
-                    <span>{label}</span>
-                    {count > 0 && <small className="num">{count}</small>}
+                    <span className="adm-more-icon" aria-hidden="true"><Icon size={21} /></span>
+                    <span className="adm-more-text"><strong>{label}</strong><small>{para}</small></span>
+                    {count > 0 && <span className="badge num">{count}<span className="sr-only"> en la papelera</span></span>}
+                    <ChevronRight size={18} aria-hidden="true" />
                   </button>
                 </li>
               )
             })}
-            <li><Link to="/" className="adm-more-item" onClick={() => setMas(false)}><Store size={24} aria-hidden="true" /><span>Ver la tienda</span></Link></li>
-            <li><button type="button" className="adm-more-item is-quiet" onClick={salir}><LogOut size={24} aria-hidden="true" /><span>Cerrar sesión</span></button></li>
           </ul>
+          <SelectorTema className="adm-more-tema" />
+          <div className="adm-more-foot">
+            <Link to="/" className="btn btn-secondary" onClick={() => setMas(false)}><Store size={18} aria-hidden="true" />Ver la tienda</Link>
+            <button type="button" className="btn btn-secondary" onClick={salir}><LogOut size={18} aria-hidden="true" />Cerrar sesión</button>
+          </div>
         </div>
       </Layer>
 

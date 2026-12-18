@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { HeadContent, Link, Scripts, createRootRoute } from '@tanstack/react-router'
 
+import { TEMA_SCRIPT } from '../components/tema'
 import '../styles.css'
 
 export const Route = createRootRoute({
@@ -76,8 +77,11 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <html lang="es">
+    // El tema (claro u oscuro) lo pone el script de abajo antes de pintar; React
+    // no debe avisar de que esa marca no venía del servidor.
+    <html lang="es" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: TEMA_SCRIPT }} />
         <HeadContent />
       </head>
       <body>
