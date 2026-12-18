@@ -5,6 +5,7 @@ import { Bell, BellOff, Check, ChevronDown, Smartphone, X } from 'lucide-react'
 import { errorText } from '@/lib/errores'
 import { getPushSetup, removePushSubscription, savePushSubscription, sendTestPush } from '@/lib/store'
 import { fromBase64Url, toBase64Url } from '@/lib/push'
+import { PasosInstalar, esAppInstalada } from '@/components/instalar'
 import { useConfirm } from '@/components/ui'
 import { shortDate } from './modelo'
 
@@ -92,10 +93,6 @@ export function ensurePushActive(force = false): Promise<void> {
   return healing
 }
 
-function isInstalledApp() {
-  return typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true)
-}
-
 export function AppAndNotifications() {
   const confirm = useConfirm()
   const [state, setState] = useState<PushState>('cargando')
@@ -129,7 +126,7 @@ export function AppAndNotifications() {
   }
 
   useEffect(() => {
-    setInstalled(isInstalledApp())
+    setInstalled(esAppInstalada())
     load().catch(() => setState('no-soportado'))
     setInstallEvent(deferredInstall)
     const listener = (event: InstallPromptEvent | null) => {
@@ -243,7 +240,7 @@ export function AppAndNotifications() {
                   ? <span className="adm-ok"><Check size={15} aria-hidden="true" />Ya la estás usando como app.</span>
                   : installEvent
                   ? <button type="button" className="btn btn-primary btn-sm" disabled={working} onClick={install}><Smartphone size={16} aria-hidden="true" />Instalar app</button>
-                  : <span>Preparando el botón de instalar… Si en unos segundos no aparece, en Chrome toca el menú <b>⋮</b> y luego <b>«Instalar app»</b> (en la computadora, el ícono de instalar en la barra de dirección).</span>}
+                  : <PasosInstalar />}
               </div>
             </li>
             <li>
@@ -252,7 +249,7 @@ export function AppAndNotifications() {
                 <strong>Avisos en este aparato</strong>
                 {state === 'cargando' && <span>Revisando…</span>}
                 {state === 'no-soportado' && (/iPhone|iPad/i.test(navigator.userAgent)
-                  ? <span>En iPhone los avisos solo funcionan con la app en la pantalla de inicio: abre <b>jbtechstore.com/admin</b> en <b>Safari</b>, entra con la contraseña, toca <b>Compartir</b> (el cuadrito con la flecha) y luego <b>«Agregar a inicio»</b>. Después abre JB Admin desde el ícono y vuelve aquí. (Necesita iPhone con iOS 16.4 o más nuevo.)</span>
+                  ? <span>En iPhone los avisos solo funcionan con la app en la pantalla de inicio. Haz el paso 1, abre JB Admin desde su icono y vuelve aquí. (Necesita iOS 16.4 o más nuevo.)</span>
                   : <span>Este navegador no puede recibir notificaciones. Abre el panel en Chrome o Edge (Android, Windows o Mac), Firefox o Samsung Internet.</span>)}
                 {state === 'bloqueado' && <span className="adm-warn">Las notificaciones están bloqueadas para esta página. Toca el candado junto a la dirección (o Ajustes del teléfono, Apps, JB Admin, Notificaciones) y ponlas en «Permitir»; luego vuelve aquí.</span>}
                 {state === 'apagado' && <button type="button" className="btn btn-primary btn-sm" disabled={working} onClick={enable}><Bell size={16} aria-hidden="true" />{working ? 'Activando…' : 'Activar notificaciones'}</button>}
