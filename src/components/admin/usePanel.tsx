@@ -10,6 +10,7 @@ import {
 } from '@/lib/store'
 import { invoiceImage } from '@/lib/invoiceImage'
 import { optionFromName } from '@/lib/variants'
+import { textosAlDia } from '@/lib/textosTienda'
 import { trasCerrarCapas } from '@/components/atras'
 import { useConfirm, useToast } from '@/components/ui'
 import { ensurePushActive, setAdminManifest } from './AppAvisos'
@@ -63,8 +64,9 @@ export function usePanel() {
   async function refresh() {
     const adminData = await getAdminData()
     const loaded = adminData as unknown as AdminData
-    setData({ ...loaded, partners: loaded.partners ?? [] })
-    setContentDraft(adminData.content)
+    const content = textosAlDia(adminData.content)
+    setData({ ...loaded, content, partners: loaded.partners ?? [] })
+    setContentDraft(content)
     setFinanceSettings({
       capitalInicial: String(Number(adminData.content.capitalInicial || 0) / 100),
       reinvestPercent: String(Number(adminData.content.reinvestPercent ?? 70)),

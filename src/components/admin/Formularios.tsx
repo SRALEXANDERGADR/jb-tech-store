@@ -60,7 +60,7 @@ export function FormPedido({ ctx }: { ctx: Ctx }) {
                 <Campo label="Cantidad"><input className="input num" type="number" inputMode="numeric" min={1} value={item.quantity} onChange={(event) => setItem(index, { quantity: Number(event.target.value) })} /></Campo>
                 <Campo label="Precio de cada una (RD$)"><input className="input num" type="number" inputMode="decimal" min={0} step="0.01" value={item.price / 100} onChange={(event) => setItem(index, { price: Math.round(Number(event.target.value) * 100) })} /></Campo>
               </div>
-              <Campo label="Garantía" optional><input className="input" value={item.warranty ?? ''} maxLength={60} placeholder="Ej. 30 días (vacío = sin garantía)" onChange={(event) => setItem(index, { warranty: event.target.value })} autoComplete="off" /></Campo>
+              <Campo label="Garantía" optional><input className="input" value={item.warranty ?? ''} maxLength={60} placeholder="Ej. 30 días (vacío = sin registrar)" onChange={(event) => setItem(index, { warranty: event.target.value })} autoComplete="off" /></Campo>
             </div>
           ))}
         </fieldset>

@@ -8,7 +8,7 @@ function Terminos() {
     <main className="legal-page">
       <Link to="/" className="legal-back"><ArrowLeft size={16} /> Volver a la tienda</Link>
       <h1>Términos y condiciones</h1>
-      <p className="legal-updated">Última actualización: 24 de septiembre de 2026</p>
+      <p className="legal-updated">Última actualización: 18 de diciembre de 2026</p>
 
       <h2>Uso del sitio</h2>
       <p>Este sitio es operado por JB Tech Store. Al navegar y realizar pedidos a través de esta tienda, aceptas los presentes términos y condiciones.</p>
@@ -23,7 +23,7 @@ function Terminos() {
       <p>Los productos marcados como usados se describen con la mayor precisión posible en cuanto a su estado y funcionamiento. Te recomendamos leer la descripción completa antes de confirmar tu pedido.</p>
 
       <h2>Responsabilidad</h2>
-      <p>JB Tech Store no se hace responsable por el mal uso de los productos adquiridos ni por daños derivados de un uso distinto al indicado por el fabricante.</p>
+      <p>JB Tech Store no se hace responsable por el mal uso de los productos adquiridos ni por daños derivados de un uso distinto al indicado por el fabricante. Esto no limita los derechos que te reconoce la ley.</p>
 
       <h2>Modificaciones</h2>
       <p>Nos reservamos el derecho de actualizar estos términos y condiciones en cualquier momento. Los cambios entran en vigor desde su publicación en esta página.</p>

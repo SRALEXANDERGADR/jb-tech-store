@@ -276,7 +276,7 @@ export function buildInvoiceDoc(JsPDF: any, order: Order, warrantyTerms = '') {
 }
 
 // Garantías más usadas (botones rápidos en el formulario del producto).
-export const WARRANTY_CHOICES = ['Sin garantía', '7 días', '15 días', '30 días', '3 meses', '6 meses', '1 año']
+export const WARRANTY_CHOICES = ['Sin registrar', '7 días', '15 días', '30 días', '3 meses', '6 meses', '1 año']
 
 export type ContentField = { key: string; label: string; hint?: string; type?: 'textarea' | 'select'; options?: Array<{ value: string; label: string }>; showIf?: (draft: Record<string, string>) => boolean }
 export const CONTENT_GROUPS: Array<{ id: string; title: string; fields: ContentField[] }> = [
@@ -318,7 +318,7 @@ export const CONTENT_GROUPS: Array<{ id: string; title: string; fields: ContentF
     { key: 'whatsapp', label: 'WhatsApp', hint: 'Solo números, con el código del país. Ejemplo: 18095551234' },
     { key: 'location', label: 'Ubicación' },
     { key: 'instagram', label: 'Usuario de Instagram' },
-    { key: 'facebook', label: 'Página de Facebook' },
+    { key: 'facebook', label: 'Enlace de la página de Facebook', hint: 'Abre tu página en Facebook, copia la dirección completa y pégala aquí.' },
     { key: 'schedule', label: 'Horario' },
     { key: 'paymentMethods', label: 'Métodos de pago', hint: 'Sepáralos con coma. Ejemplo: Efectivo, Transferencia, Tarjeta. Déjalo vacío para no mostrarlos.' },
     { key: 'notificationEmail', label: 'Correos para avisos de pedidos', hint: 'Opcional. Si son varios, sepáralos con coma.' },

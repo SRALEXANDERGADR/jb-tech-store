@@ -1,9 +1,30 @@
 // Textos de la tienda: un índice para saltar a cada grupo y el botón de
 // guardar siempre a la vista.
-import { Check } from 'lucide-react'
+import { Fragment } from 'react'
+import { Check, ExternalLink } from 'lucide-react'
+import { enlaceFacebook } from '@/lib/textosTienda'
 import type { Ctx } from './contexto'
 import { CONTENT_GROUPS } from './modelo'
 import { Aviso, Campo, Encabezado } from './piezas'
+
+const PROBLEMA_FACEBOOK = {
+  vacio: 'Sin enlace, el botón de Facebook no sale en la tienda.',
+  nombre: 'Esto es un nombre, no un enlace. El botón de Facebook no saldrá en la tienda hasta que pegues la dirección de la página.',
+  'otro-sitio': 'Este enlace no es de Facebook. El botón no saldrá en la tienda hasta que pegues la dirección de la página.',
+  'no-es-pagina': 'Este enlace es de Facebook, pero no lleva a una página. Abre tu página y copia la dirección desde ahí.',
+}
+
+/** Dice a dónde llevará el botón de Facebook, antes de guardar. */
+function EstadoFacebook({ value }: { value: string }) {
+  const { url, problema } = enlaceFacebook(value)
+  if (problema) return <Aviso tone={problema === 'vacio' ? 'neutral' : 'warning'} role="status">{PROBLEMA_FACEBOOK[problema]}</Aviso>
+  return (
+    <Aviso tone="success" role="status">
+      El botón llevará a <strong className="adm-enlace">{url}</strong>. Ábrelo para confirmar que es tu página.
+      <a className="btn btn-secondary btn-sm adm-probar" href={url} target="_blank" rel="noreferrer"><ExternalLink size={16} aria-hidden="true" />Abrir y comprobar</a>
+    </Aviso>
+  )
+}
 
 export function Textos({ ctx }: { ctx: Ctx }) {
   const { data, contentDraft, setContentDraft, browserVoices, busy, handleSaveContent } = ctx
@@ -28,7 +49,8 @@ export function Textos({ ctx }: { ctx: Ctx }) {
           <section className="adm-card adm-content-group" key={group.id} aria-labelledby={`adm-textos-${group.id}`}>
             <h2 id={`adm-textos-${group.id}`} tabIndex={-1}>{group.title}</h2>
             {group.fields.filter((field) => !field.showIf || field.showIf(contentDraft)).map((field) => (
-              <Campo label={field.label} hint={field.hint} key={field.key}>
+              <Fragment key={field.key}>
+              <Campo label={field.label} hint={field.hint}>
                 {field.type === 'textarea'
                   ? <textarea className="textarea" rows={3} value={contentDraft[field.key] ?? ''} onChange={(event) => set(field.key, event.target.value)} />
                   : field.type === 'select'
@@ -37,6 +59,8 @@ export function Textos({ ctx }: { ctx: Ctx }) {
                     </select>
                   : <input className="input" value={contentDraft[field.key] ?? ''} onChange={(event) => set(field.key, event.target.value)} autoComplete="off" />}
               </Campo>
+              {field.key === 'facebook' && <EstadoFacebook value={contentDraft.facebook ?? ''} />}
+              </Fragment>
             ))}
             {group.id === 'marca' && contentDraft.welcomeVoiceMode === 'texto' && (
               <Aviso tone="neutral">

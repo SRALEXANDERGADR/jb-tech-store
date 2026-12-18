@@ -19,12 +19,13 @@ import { Rail } from './store/Rail'
 import { SearchPanel } from './store/Search'
 import {
   CUSTOMER_KEY, buildWhatsAppText, categoryIcon, defaultOption, discountPercent, loadHtml2Canvas, matchesQuery, normalizeText, parseOptions, readCustomer, readMyOrders,
-  rememberOrder, shareProduct, socialUrl, useWelcomeAudio, useWelcomeVoice,
+  rememberOrder, shareProduct, instagramUrl, useWelcomeAudio, useWelcomeVoice,
 } from './store/shared'
 import type { MyOrder, Product, SavedCustomer, StoreData } from './store/shared'
 import { PAGE_SIZE, useVista } from './store/vista'
 import type { SortMode } from './store/vista'
 import { BotonTema, SelectorTema } from './tema'
+import { GARANTIA_VARIA, enlaceFacebook, textosAlDia } from '@/lib/textosTienda'
 
 type Props = { data: StoreData; initialProductId?: number }
 type OffersTab = 'deals' | 'featured' | 'new' | 'bestSeller'
@@ -59,7 +60,8 @@ export function Storefront(props: Props) {
 }
 
 function StorefrontView({ data, initialProductId }: Props) {
-  const { products, content: copy } = data
+  const { products } = data
+  const copy = useMemo(() => textosAlDia(data.content), [data.content])
   const whatsappDigits = copy.whatsapp.replace(/\D/g, '')
   const whatsappUrl = `https://wa.me/${whatsappDigits}`
   const { notify, dismiss: dismissToast } = useToast()
@@ -436,6 +438,7 @@ function StorefrontView({ data, initialProductId }: Props) {
     return [...same.filter((product) => product.stock > 0), ...same.filter((product) => product.stock <= 0)].slice(0, 8)
   }, [products, quickView])
 
+  const facebook = enlaceFacebook(copy.facebook)
   const benefitIcons = [ShieldCheck, MessageCircle, Truck]
   const faqs = [
     { q: '¿Cómo hago un pedido?', a: 'Agrega los productos al carrito, toca «Hacer el pedido» y escribe tu nombre, tu teléfono y la dirección de entrega. Después te contactamos por WhatsApp o por teléfono para confirmarlo.' },
@@ -443,7 +446,7 @@ function StorefrontView({ data, initialProductId }: Props) {
     { q: '¿Cómo es la entrega?', a: 'La entrega se coordina contigo al confirmar el pedido, según tu zona. Los detalles están en las políticas de la tienda.' },
     { q: '¿Cómo sé cómo va mi pedido?', a: 'En «Mis pedidos», desde el mismo teléfono con el que pediste, ves cada paso: recibido, confirmado, preparando, en camino y entregado.' },
     { q: '¿Puedo corregir o cancelar un pedido?', a: 'Sí, desde «Mis pedidos», mientras el pedido diga «Recibido» y no esté pagado. Si ya fue confirmado, escríbenos por WhatsApp.' },
-    { q: '¿Los productos tienen garantía?', a: 'Cada producto indica en su ficha si tiene garantía y por cuánto tiempo. Las condiciones generales están en las políticas de la tienda.' },
+    { q: '¿Los productos tienen garantía?', a: `${GARANTIA_VARIA} Si el artículo la tiene registrada, en su ficha ves cuánto dura. Si no aparece, consulta con nosotros las condiciones antes de pedirlo. En todos los casos conservas los derechos que te reconoce la ley dominicana.` },
   ]
 
   return <div className="store">
@@ -629,8 +632,8 @@ function StorefrontView({ data, initialProductId }: Props) {
             {copy.schedule && <div><dt><Clock size={18} aria-hidden="true" />Horario</dt><dd>{copy.schedule}</dd></div>}
             {paymentMethods.length > 0 && <div><dt><Wallet size={18} aria-hidden="true" />Métodos de pago</dt><dd className="contact-tags">{paymentMethods.map((method) => <span className="badge" key={method}>{method}</span>)}</dd></div>}
             <div><dt><Share2 size={18} aria-hidden="true" />Redes</dt><dd className="contact-social">
-              <a href={socialUrl('instagram', copy.instagram)} target="_blank" rel="noreferrer"><Instagram size={18} aria-hidden="true" />Instagram</a>
-              <a href={socialUrl('facebook', copy.facebook)} target="_blank" rel="noreferrer"><Facebook size={18} aria-hidden="true" />Facebook</a>
+              <a href={instagramUrl(copy.instagram)} target="_blank" rel="noreferrer"><Instagram size={18} aria-hidden="true" />Instagram</a>
+              {facebook.url && <a href={facebook.url} target="_blank" rel="noreferrer"><Facebook size={18} aria-hidden="true" />Facebook</a>}
             </dd></div>
           </dl>
         </div>

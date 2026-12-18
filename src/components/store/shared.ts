@@ -137,17 +137,16 @@ export function categoryIcon(name: string) {
   return CATEGORY_ICONS[name] || LayoutGrid
 }
 
-/** Arma el enlace de una red social a partir de lo que se escribió en el
- * panel: si ya es un enlace completo se usa tal cual; si es un usuario
- * (@jb_tech.store) se arma la URL; si tiene espacios (ej. "JB TECH STORE",
- * que no es un usuario válido) se abre la búsqueda para no dar un enlace roto. */
-export function socialUrl(network: 'instagram' | 'facebook', raw: string) {
+/** Enlace de Instagram a partir de lo que se escribió en el panel: un enlace
+ * completo se usa tal cual; con un usuario (@jb_tech.store) se arma la URL; si
+ * tiene espacios se abre la búsqueda. El de Facebook está en lib/textosTienda. */
+export function instagramUrl(raw: string) {
   const value = (raw || '').trim()
   if (/^https?:\/\//i.test(value)) return value
   const handle = value.replace(/^@/, '')
-  if (!handle) return network === 'instagram' ? 'https://instagram.com' : 'https://facebook.com'
-  if (/\s/.test(handle)) return network === 'instagram' ? `https://www.instagram.com/explore/search/keyword/?q=${encodeURIComponent(handle)}` : `https://www.facebook.com/search/top?q=${encodeURIComponent(handle)}`
-  return network === 'instagram' ? `https://instagram.com/${encodeURIComponent(handle)}` : `https://facebook.com/${encodeURIComponent(handle)}`
+  if (!handle) return 'https://instagram.com'
+  if (/\s/.test(handle)) return `https://www.instagram.com/explore/search/keyword/?q=${encodeURIComponent(handle)}`
+  return `https://instagram.com/${encodeURIComponent(handle)}`
 }
 
 /** El saludo de bienvenida (voz o audio) se reproduce solo una vez al día

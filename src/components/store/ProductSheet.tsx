@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, CircleAlert, MessageCircle, Share2, ShieldCheck, ShoppingCart, Truck, X } from 'lucide-react'
 import { hasOwnPrice, optionPrice, optionStock, tracksOptionStock, variantFor } from '@/lib/variants'
+import { GARANTIA_CONSULTA } from '@/lib/textosTienda'
 import { Stepper, WhatsAppIcon, money } from '../ui'
 import { Foto } from './Foto'
 import { Gallery, PhotoViewer } from './Gallery'
@@ -9,9 +10,6 @@ import type { AddHandler, OpenHandler } from './ProductCard'
 import { Rail } from './Rail'
 import { buildGallery, defaultOption, discountPercent, galleryIndexFor, parseOptions } from './shared'
 import type { Product } from './shared'
-
-/** Deja pasar un texto general de la tienda solo si no promete garantía. */
-const sinGarantia = (texto = '') => (/garant/i.test(texto) ? '' : texto)
 
 /** Ficha completa del producto. En el teléfono ocupa toda la pantalla; en
  * computadora es un diálogo de dos columnas. Tiene galería con ampliación,
@@ -64,11 +62,10 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
   const trust = [
     { icon: Truck, title: copy.benefit3Title || 'Entrega rápida', text: copy.benefit3Text || copy.heroBadge || 'Envíos a todo el país' },
     { icon: MessageCircle, title: copy.benefit2Title || 'Pedidos por WhatsApp', text: copy.benefit2Text || 'Coordina pago y entrega directo con nosotros.' },
-    // El texto general de la tienda habla de garantía. En la ficha solo se
-    // menciona si este producto la tiene registrada en el panel.
+    // La duración registrada en el panel; si no hay, se invita a preguntar.
     product.warranty
       ? { icon: ShieldCheck, title: `Garantía: ${product.warranty}`, text: 'Las condiciones salen en tu factura.' }
-      : { icon: ShieldCheck, title: sinGarantia(copy.benefit1Title) || 'Productos originales', text: sinGarantia(copy.benefit1Text) || 'Equipos y accesorios verificados.' },
+      : { icon: ShieldCheck, title: 'Garantía', text: `${GARANTIA_CONSULTA}.` },
   ]
   const askUrl = `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hola, tengo una pregunta sobre este artículo: ${product.name}${selected ? ` (${selected})` : ''}`)}`
   const stockLabel = soldOut ? (tracking && product.stock > 0 ? 'Esta opción está agotada' : 'Agotado') : available <= 5 ? `Solo quedan ${available}` : 'Disponible'
@@ -180,7 +177,7 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
                 <div><dt>Categoría</dt><dd>{product.category}</dd></div>
                 {selected && <div><dt>Opción elegida</dt><dd>{selected}</dd></div>}
                 <div><dt>Disponibilidad</dt><dd>{stockLabel}</dd></div>
-                <div><dt>Garantía</dt><dd>{product.warranty || 'Este artículo no tiene garantía registrada'}</dd></div>
+                <div><dt>Garantía</dt><dd>{product.warranty || GARANTIA_CONSULTA}</dd></div>
                 <div><dt>Pago y entrega</dt><dd>Se coordinan contigo al confirmar el pedido</dd></div>
               </dl>
             </section>

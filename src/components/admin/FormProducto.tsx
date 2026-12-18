@@ -110,9 +110,9 @@ export function FormProducto({ ctx }: { ctx: Ctx }) {
 
         <fieldset className="adm-fieldset">
           <legend>Garantía</legend>
-          <Campo label="Garantía de este producto" hint="Elige una de abajo o escribe otra. Vacío significa sin garantía."><input className="input" value={editing.warranty} maxLength={60} onChange={(event) => set({ warranty: event.target.value })} placeholder="Ej. 30 días" autoComplete="off" /></Campo>
+          <Campo label="Garantía de este producto" hint="Elige una de abajo o escribe otra. Si la dejas vacía, la ficha dirá «Consulta con nosotros las condiciones de garantía de este artículo»."><input className="input" value={editing.warranty} maxLength={60} onChange={(event) => set({ warranty: event.target.value })} placeholder="Ej. 30 días" autoComplete="off" /></Campo>
           <div className="adm-chips adm-chips-wrap" role="group" aria-label="Garantías más usadas">
-            {WARRANTY_CHOICES.map((choice) => <button type="button" key={choice} className="chip" aria-pressed={(editing.warranty || 'Sin garantía') === choice} onClick={() => set({ warranty: choice === 'Sin garantía' ? '' : choice })}>{choice}</button>)}
+            {WARRANTY_CHOICES.map((choice) => <button type="button" key={choice} className="chip" aria-pressed={(editing.warranty || 'Sin registrar') === choice} onClick={() => set({ warranty: choice === 'Sin registrar' ? '' : choice })}>{choice}</button>)}
           </div>
           <p className="field-hint">Sale en la tienda y en la factura de cada venta, con la fecha en que vence. En cada pedido se puede cambiar.</p>
         </fieldset>

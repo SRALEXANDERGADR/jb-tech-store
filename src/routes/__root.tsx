@@ -27,7 +27,7 @@ export const Route = createRootRoute({
       },
       {
         property: 'og:description',
-        content: 'Teléfonos, laptops y accesorios originales, con garantía y entrega en toda República Dominicana.',
+        content: 'Teléfonos, laptops y accesorios originales, con entrega en toda República Dominicana. La garantía puede variar según el producto.',
       },
       {
         property: 'og:type',
