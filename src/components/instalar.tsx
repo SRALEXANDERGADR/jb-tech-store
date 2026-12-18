@@ -41,7 +41,19 @@ function pasosDelAparato(): { pasos: ReactNode[]; nota?: ReactNode; otroNavegado
     }
   }
   if (iphone) {
-    if (/CriOS/i.test(ua)) return { pasos: [<>Toca {compartir}, a la derecha de la dirección de la página.</>, <>Baja por la lista y toca <b>«Agregar a la pantalla principal»</b>.</>, <>Toca <b>«Agregar»</b>.</>] }
+    const editar = <>¿No te sale? Baja hasta el final de esa lista, toca <b>«Editar acciones»</b> y agrégala.</>
+    // En Chrome de iPhone no está en los tres puntos, y la lista es la del iPhone:
+    // el nombre puede ser el de Apple o el de la ayuda de Google.
+    if (/CriOS/i.test(ua)) {
+      return {
+        pasos: [
+          <>Toca {compartir}, al lado de la dirección de la página. No está en los tres puntos.</>,
+          <>Baja por la lista y toca <b>«Agregar a Inicio»</b>. En algunos iPhone dice <b>«Agregar a la pantalla principal»</b>.</>,
+          <>Toca <b>«Agregar»</b>.</>,
+        ],
+        nota: <>{editar} Si tampoco aparece ahí, actualiza Chrome y el iPhone: hace falta iOS 16.4 o más nuevo.</>,
+      }
+    }
     const otro = /FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|GSA\//i.test(ua)
     return {
       pasos: [
@@ -49,7 +61,7 @@ function pasosDelAparato(): { pasos: ReactNode[]; nota?: ReactNode; otroNavegado
         <>Baja por la lista y toca <b>«Agregar a Inicio»</b>.</>,
         <>Deja encendido <b>«Abrir como app web»</b>, si te sale, y toca <b>«Agregar»</b>.</>,
       ],
-      nota: <>¿No sale «Agregar a Inicio»? Baja hasta el final de esa lista, toca <b>«Editar acciones»</b> y agrégala.</>,
+      nota: editar,
     }
   }
   const puntos = <>los tres puntos <EllipsisVertical size={17} aria-hidden="true" /></>

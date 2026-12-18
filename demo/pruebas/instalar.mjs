@@ -12,7 +12,7 @@ const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (K
 const movil = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, pc = { viewport: { width: 1366, height: 768 } }
 const CASOS = [
   ['iphone-safari', { ...movil, userAgent: `${IPHONE} Version/26.1 Mobile/15E148 Safari/604.1` }, ['Compartir', 'Agregar a Inicio', 'Abrir como app web', 'Editar acciones']],
-  ['iphone-chrome', { ...movil, userAgent: `${IPHONE} CriOS/159.0.0.0 Mobile/15E148 Safari/604.1` }, ['Compartir', 'Agregar a la pantalla principal']],
+  ['iphone-chrome', { ...movil, userAgent: `${IPHONE} CriOS/159.0.0.0 Mobile/15E148 Safari/604.1` }, ['Compartir', 'No está en los tres puntos', 'Agregar a Inicio', 'Agregar a la pantalla principal', 'Editar acciones', 'iOS 16.4']],
   ['iphone-instagram', { ...movil, userAgent: `${IPHONE} Mobile/15E148 Instagram 400.0.0` }, ['dentro de otra app', 'Safari', 'Copiar el enlace']],
   ['android-chrome', { ...movil, userAgent: `${ANDROID} Chrome/159.0.0.0 Mobile Safari/537.36` }, ['Instalar y crear acceso directo']],
   ['android-samsung', { ...movil, viewport: { width: 320, height: 640 }, userAgent: `${ANDROID} SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36` }, ['pantalla de inicio']],
