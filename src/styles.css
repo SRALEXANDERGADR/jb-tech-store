@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
-/* Los estilos están repartidos en tres archivos:
+/* Los estilos están repartidos en tres archivos. El del panel no se importa aquí
+   sino en src/routes/admin.tsx, para que el cliente de la tienda no lo descargue:
    base.css  → identidad visual y piezas compartidas (colores, letras, botones, campos, capas)
    store.css → la tienda pública
    admin.css → el panel administrativo */
 @import "./styles/base.css";
 @import "./styles/store.css";
-@import "./styles/admin.css";

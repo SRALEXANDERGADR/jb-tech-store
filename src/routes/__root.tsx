@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { HeadContent, Link, Scripts, createRootRoute } from '@tanstack/react-router'
 
 import { TEMA_SCRIPT } from '../components/tema'
-import '../styles.css'
+import estilos from '../styles.css?url'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -47,6 +47,8 @@ export const Route = createRootRoute({
       },
     ],
     links: [
+      // Primero los estilos generales; los del panel (admin.tsx) van después y los completan.
+      { rel: 'stylesheet', href: estilos },
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32.png' },
       { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/favicon-192.png' },
       { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },

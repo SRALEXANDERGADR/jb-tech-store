@@ -310,7 +310,6 @@ a, summary { touch-action: manipulation; }
 .btn-primary { background: var(--azul); color: #fff; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 6px 14px -6px rgba(31, 94, 255, 0.6); }
 .btn-secondary { background: var(--blanco); color: var(--texto); border-color: var(--linea-fuerte); }
 .btn-ghost { color: var(--azul-texto); }
-.btn-dark { background: var(--realce); color: var(--realce-texto); }
 .btn-danger { background: var(--peligro); color: #fff; }
 .btn-danger-soft { background: var(--blanco); color: var(--peligro-texto); border-color: var(--peligro-borde); }
 .btn-whatsapp { background: var(--whatsapp); color: #06301a; font-weight: 700; }
@@ -322,7 +321,6 @@ a, summary { touch-action: manipulation; }
   .btn-primary:hover:not(:disabled) { background: var(--azul-fuerte); }
   .btn-secondary:hover:not(:disabled) { border-color: var(--texto-3); background: var(--papel); }
   .btn-ghost:hover:not(:disabled) { background: var(--azul-suave); }
-  .btn-dark:hover:not(:disabled) { opacity: 0.88; }
   .btn-danger:hover:not(:disabled) { background: var(--peligro-fuerte); }
   .btn-danger-soft:hover:not(:disabled) { background: var(--peligro-suave); }
   .btn-whatsapp:hover:not(:disabled) { background: #1fc15c; }

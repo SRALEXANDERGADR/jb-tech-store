@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
-import type { Plugin } from 'vite'
+import type { Connect, Plugin } from 'vite'
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
@@ -11,18 +11,18 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 const ruta = (archivo: string) => fileURLToPath(new URL(archivo, import.meta.url))
 
 // Sirve las ilustraciones de los productos de prueba desde demo/.datos/fotos.
+const servirFotos: Connect.NextHandleFunction = (peticion, respuesta, seguir) => {
+  const nombre = decodeURIComponent((peticion.url || '').split('?')[0]).replace(/[^a-zA-Z0-9._-]/g, '')
+  const archivo = ruta('./.datos/fotos/' + nombre)
+  if (!nombre || !existsSync(archivo)) return seguir()
+  respuesta.setHeader('content-type', 'image/svg+xml')
+  respuesta.setHeader('cache-control', 'public, max-age=3600')
+  respuesta.end(readFileSync(archivo))
+}
 const fotosDemo: Plugin = {
   name: 'fotos-demo',
-  configureServer(server) {
-    server.middlewares.use('/demo-fotos', (peticion, respuesta, seguir) => {
-      const nombre = decodeURIComponent((peticion.url || '').split('?')[0]).replace(/[^a-zA-Z0-9._-]/g, '')
-      const archivo = ruta('./.datos/fotos/' + nombre)
-      if (!nombre || !existsSync(archivo)) return seguir()
-      respuesta.setHeader('content-type', 'image/svg+xml')
-      respuesta.setHeader('cache-control', 'public, max-age=3600')
-      respuesta.end(readFileSync(archivo))
-    })
-  },
+  configureServer(server) { server.middlewares.use('/demo-fotos', servirFotos) },
+  configurePreviewServer(server) { server.middlewares.use('/demo-fotos', servirFotos) },
 }
 
 // Igual que el vite.config.ts de la tienda, con dos cambios: la base de datos

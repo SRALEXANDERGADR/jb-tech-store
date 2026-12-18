@@ -95,17 +95,6 @@ export function Plegable({ title, children, defaultOpen = false }: { title: Reac
   )
 }
 
-/** Un número con su nombre (y una nota corta debajo). */
-export function Dato({ label, value, note, size = 'md', tone }: { label: ReactNode; value: ReactNode; note?: ReactNode; size?: 'sm' | 'md' | 'lg'; tone?: 'danger' }) {
-  return (
-    <div className={`adm-stat adm-stat-${size} ${tone ? `is-${tone}` : ''}`}>
-      <span className="adm-stat-label">{label}</span>
-      <strong className="adm-stat-value num">{value}</strong>
-      {note && <small className="adm-stat-note">{note}</small>}
-    </div>
-  )
-}
-
 export type Renglon = { label: ReactNode; value: number; resta?: boolean }
 /** Una cuenta escrita como en papel: lo que suma, lo que resta y el resultado.
  * Solo muestra cifras que ya calculó cuentas.ts; aquí no se calcula nada. */
