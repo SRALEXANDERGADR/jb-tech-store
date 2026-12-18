@@ -29,8 +29,8 @@ export type AdminData = { products: Product[]; orders: Order[]; customers: Custo
 /** Una opción (color/diseño/modelo) mientras se edita el producto. `key`
  * no cambia aunque se le cambie el nombre, y `originalName` es el nombre
  * que tenía guardado — así sus compras la siguen si se renombra. */
-export type OptionDraft = { key: string; name: string; originalName: string; image: string; description: string; price: string; stock: string }
-export type ProductDraft = { id?: number; name: string; category: string; description: string; price: string; originalPrice: string; stock: string; image: string; optionStock: boolean; options: OptionDraft[]; featured: boolean; isNew: boolean; bestSeller: boolean; active: boolean; warranty: string }
+export type OptionDraft = { key: string; name: string; originalName: string; image: string; description: string; price: string; stock: string; /** Lo que decía al abrir el formulario. */ seenStock?: number }
+export type ProductDraft = { id?: number; seen?: { stock: number; optionStock: boolean }; name: string; category: string; description: string; price: string; originalPrice: string; stock: string; image: string; optionStock: boolean; options: OptionDraft[]; featured: boolean; isNew: boolean; bestSeller: boolean; active: boolean; warranty: string }
 export type CustomerDraft = { id?: number; name: string; email: string; phone: string; address: string; notes: string }
 export type OrderDraft = { id: number; customerName: string; email: string; phone: string; address: string; notes: string; items: OrderItem[]; discount: number }
 export type PurchaseLine = { option: string; quantity: string; unitCost: string }
@@ -96,8 +96,9 @@ export function toDraft(product: Product): ProductDraft {
   return {
     id: product.id, name: product.name, category: product.category, description: product.description,
     price: String(product.price / 100), originalPrice: toMoneyInput(product.originalPrice), stock: String(product.stock), image: product.image,
+    seen: { stock: product.stock, optionStock: Boolean(product.optionStock) },
     optionStock: Boolean(product.optionStock),
-    options: normalizeVariants(product).map((entry) => ({ key: newKey(), name: entry.option, originalName: entry.option, image: entry.image, description: entry.description, price: toMoneyInput(entry.price ?? 0), stock: String(entry.stock ?? 0) })),
+    options: normalizeVariants(product).map((entry) => ({ key: newKey(), name: entry.option, originalName: entry.option, image: entry.image, description: entry.description, price: toMoneyInput(entry.price ?? 0), stock: String(entry.stock ?? 0), seenStock: entry.stock ?? 0 })),
     featured: product.featured, isNew: product.isNew, bestSeller: product.bestSeller, active: product.active, warranty: product.warranty ?? '',
   }
 }

@@ -273,6 +273,9 @@ export function usePanel() {
         image: draft.image,
         variantImages: draft.options.map((option, index) => ({ option: names[index], image: option.image, description: option.description, price: cents(option.price), stock: Math.round(Number(option.stock || 0)) })),
         optionStock: draft.optionStock && names.length > 0,
+        // Lo que decía el formulario al abrirse: si la cantidad no se tocó, el
+        // servidor respeta la de ahora (pudo entrar un pedido mientras tanto).
+        seen: draft.seen && { ...draft.seen, options: Object.fromEntries(draft.options.flatMap((option, index) => (option.seenStock === undefined ? [] : [[names[index], option.seenStock]]))) },
         renames: draft.options.map((option, index) => ({ from: option.originalName, to: names[index] })).filter((rename) => rename.from && rename.from !== rename.to),
         featured: draft.featured,
         isNew: draft.isNew,

@@ -28,4 +28,6 @@ interface FotosBucket {
 
 declare module 'cloudflare:workers' {
   export const env: Env
+  /** Sigue trabajando en algo después de haber respondido (avisos, correo). */
+  export function waitUntil(promise: Promise<unknown>): void
 }

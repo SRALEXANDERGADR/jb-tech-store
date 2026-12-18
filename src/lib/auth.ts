@@ -8,10 +8,19 @@ function toHex(buffer: ArrayBuffer) {
   return Array.from(new Uint8Array(buffer)).map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function sign(payload: string) {
+/** Firma un texto con la clave secreta del servidor (HMAC). */
+export async function sign(payload: string) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SESSION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload))
   return toHex(signature)
+}
+
+/** Compara dos textos tardando siempre lo mismo, coincidan o no. */
+export function sameText(a: string, b: string) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
 }
 
 // Compara la contraseña en tiempo constante (comparando los hash
@@ -50,8 +59,7 @@ export async function verifySession() {
   const [payload, signature] = raw.split('.')
   if (!payload || !signature) return false
   if (Number(payload) < Date.now()) return false
-  const expected = await sign(payload)
-  return expected === signature
+  return sameText(signature, await sign(payload))
 }
 
 export function clearSession() {
