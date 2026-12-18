@@ -494,7 +494,7 @@ function StorefrontView({ data, initialProductId }: Props) {
                 return (
                   <li key={product.id}>
                     <button type="button" className="mos-item" onClick={() => openProduct(product, defaultOption(product), 0)}>
-                      <span className="mos-foto"><Foto src={product.image} category={product.category} size={360} eager priority={i === 0} relleno />{percent > 0 && <span className="offer-tag"><span>-{percent}%</span></span>}</span>
+                      <span className="mos-foto"><Foto src={product.image} category={product.category} size={360} eager priority={i === 0} />{percent > 0 && <span className="offer-tag"><span>-{percent}%</span></span>}</span>
                       <span className="mos-info">
                         <span className="mos-name">{product.name}</span>
                         <span className="mos-price num">{range.min !== range.max && <small>Desde</small>}<b>{money(range.min)}</b>{percent > 0 && <s><span className="sr-only">Antes </span>{money(product.originalPrice)}</s>}</span>
