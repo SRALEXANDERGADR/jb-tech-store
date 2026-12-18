@@ -1,6 +1,7 @@
 // Formulario para crear o editar un producto, por secciones: datos, foto,
 // precio, opciones, existencia, garantía y cómo sale en la tienda.
 import { Image as ImageIcon, LoaderCircle, Plus, TriangleAlert, Upload, X } from 'lucide-react'
+import { lightPhoto } from '@/lib/ancho'
 import { CATEGORIES } from '@/lib/store'
 import type { Ctx } from './contexto'
 import { WARRANTY_CHOICES, cents, emptyOption, money } from './modelo'
@@ -41,7 +42,7 @@ export function FormProducto({ ctx }: { ctx: Ctx }) {
           <legend>Foto principal</legend>
           <div className="adm-upload">
             <div className="adm-upload-preview" aria-busy={uploading}>
-              {editing.image ? <img src={editing.image} alt="Foto principal del producto" /> : <ImageIcon size={28} aria-hidden="true" />}
+              {editing.image ? <img src={lightPhoto(editing.image, 640)} alt="Foto principal del producto" /> : <ImageIcon size={28} aria-hidden="true" />}
               {uploading && <span className="adm-upload-busy"><LoaderCircle size={24} className="spin" aria-hidden="true" /></span>}
             </div>
             <div className="adm-upload-side">
@@ -76,7 +77,7 @@ export function FormProducto({ ctx }: { ctx: Ctx }) {
             <div className="adm-option" key={option.key}>
               <div className="adm-option-head">
                 <label className="adm-option-thumb" aria-busy={uploadingVariant === option.key}>
-                  {uploadingVariant === option.key ? <LoaderCircle size={20} className="spin" aria-hidden="true" /> : option.image ? <img src={option.image} alt="" /> : <Upload size={18} aria-hidden="true" />}
+                  {uploadingVariant === option.key ? <LoaderCircle size={20} className="spin" aria-hidden="true" /> : option.image ? <img src={lightPhoto(option.image, 640)} alt="" /> : <Upload size={18} aria-hidden="true" />}
                   <span className="sr-only">{option.image ? 'Cambiar la foto' : 'Subir una foto'} de {option.name || `la opción ${index + 1}`}</span>
                   <input type="file" accept="image/*" className="sr-only" onChange={(event) => handleVariantImageChange(option.key, event)} disabled={uploadingVariant === option.key} />
                 </label>

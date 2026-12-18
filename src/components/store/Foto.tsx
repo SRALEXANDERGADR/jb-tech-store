@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { lightPhoto } from '@/lib/ancho'
 import { categoryIcon } from './shared'
 
 const LADOS = ['antes', 'despues'] as const
@@ -45,8 +46,10 @@ function fondoClaro(img: HTMLImageElement) {
 /** Foto de un producto. Si el producto no tiene foto, o la foto no carga, sale
  * un cuadro propio de la tienda con el icono de su categoría en lugar del
  * icono de imagen rota del navegador. */
-export function Foto({ src, alt = '', category = '', size, eager = false, priority = false, texto = false, relleno = false, className = '' }: {
-  src?: string; alt?: string; category?: string; size: number; eager?: boolean; priority?: boolean
+export function Foto({ src: original, ancho = 640, alt = '', category = '', size, eager = false, priority = false, texto = false, relleno = false, className = '' }: {
+  src?: string; alt?: string; category?: string; size: number
+  /** Copia de la foto que se descarga: 640 px (tarjetas y miniaturas) o 1280 px (la ficha). */
+  ancho?: 640 | 1280; eager?: boolean; priority?: boolean
   /** Escribe «Sin foto todavía» debajo del icono (solo donde hay espacio). */
   texto?: boolean
   /** Si la foto no llena su cuadro, sus bordes se estiran, desenfocados,
@@ -55,12 +58,17 @@ export function Foto({ src, alt = '', category = '', size, eager = false, priori
   relleno?: boolean
   className?: string
 }) {
+  const src = original && lightPhoto(original, ancho)
+  // Mientras llega la foto grande se ve la pequeña, que ya bajó con la tarjeta.
+  const previa = original && ancho === 1280 ? lightPhoto(original, 640) : ''
   const ref = useRef<HTMLImageElement>(null)
+  const [lista, setLista] = useState('')
   const [rota, setRota] = useState('')
   const [fondo, setFondo] = useState<{ src: string; proporcion: number } | null>(null)
   // El fondo se pone cuando la foto ya llegó: no descarga nada más ni se adelanta a las que están lejos.
   const medir = () => {
     const img = ref.current
+    if (src && img?.naturalWidth) setLista(src)
     if (!relleno || !src || !img?.naturalWidth) return
     // Proporción de la foto comparada con la de su cuadro (1 = lo llena entero).
     const proporcion = (img.naturalWidth / img.naturalHeight) / (img.clientHeight ? img.clientWidth / img.clientHeight : 1)
@@ -74,7 +82,7 @@ export function Foto({ src, alt = '', category = '', size, eager = false, priori
   }
   const foto = <img ref={ref} className={className || undefined} src={src} alt={alt} width={size} height={size} loading={eager ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} decoding="async" draggable={false} onLoad={medir} onError={() => setRota(src)} />
   if (!relleno) return foto
-  return <span className="foto-marco">
+  return <span className="foto-marco" style={previa && previa !== src && lista !== src ? { background: `url("${encodeURI(previa)}") center / contain no-repeat` } : undefined}>
     {fondo?.src === src && LADOS.map((lado) => <span key={lado} className="foto-borde" aria-hidden="true" style={estiloBorde(src, fondo.proporcion, lado)} />)}
     {foto}
   </span>

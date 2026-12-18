@@ -58,6 +58,10 @@ export function readMyOrders(): OrderKey[] {
 export function rememberOrder(key: OrderKey) {
   try { localStorage.setItem(MY_ORDERS_KEY, JSON.stringify([key, ...readMyOrders().filter((item) => item.orderNumber !== key.orderNumber)].slice(0, 30))) } catch { /* sin almacenamiento */ }
 }
+/** Clave secreta de un pedido nuevo: 32 letras y números al azar. */
+export function newOrderToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
 export function readCustomer(): SavedCustomer | null {
   try { const value = JSON.parse(localStorage.getItem(CUSTOMER_KEY) || 'null'); return value && typeof value === 'object' ? value : null } catch { return null }
 }

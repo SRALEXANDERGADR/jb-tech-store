@@ -86,7 +86,7 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
         <div className="pd-layout">
           <div className="pd-media">
             <div className="pd-stage">
-              <Gallery items={gallery} index={index} onIndexChange={handleIndex} alt={product.name} category={product.category} className="pd-gallery" arrows eager onZoom={product.image || gallery.length > 1 ? setViewer : undefined} />
+              <Gallery items={gallery} index={index} onIndexChange={handleIndex} alt={product.name} category={product.category} className="pd-gallery" arrows eager ancho={1280} onZoom={product.image || gallery.length > 1 ? setViewer : undefined} />
               {percent > 0 && <span className="offer-tag pd-offer"><span>-{percent}%</span></span>}
             </div>
             {gallery.length > 1 && (

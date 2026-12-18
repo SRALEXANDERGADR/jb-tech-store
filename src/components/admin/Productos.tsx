@@ -5,6 +5,7 @@ import { Foto } from '@/components/store/Foto'
 import { CATEGORIES } from '@/lib/store'
 import { hasOwnPrice, optionPrice, optionStock, parseOptions, priceRange, tracksOptionStock } from '@/lib/variants'
 import type { Ctx } from './contexto'
+import { CopiasLigeras } from './CopiasLigeras'
 import { CATALOG_FILTERS, money } from './modelo'
 import type { Product } from './modelo'
 import { Accion, Buscador, Encabezado, Vacio, VerMas, useMedia } from './piezas'
@@ -64,6 +65,7 @@ export function Productos({ ctx }: { ctx: Ctx }) {
       <Encabezado title="Productos" subtitle={`${data.products.length} ${data.products.length === 1 ? 'producto' : 'productos'} en el catálogo`}>
         <button type="button" className="btn btn-primary" onClick={() => openProduct()}><Plus size={18} aria-hidden="true" />Nuevo producto</button>
       </Encabezado>
+      <CopiasLigeras products={data.products} />
 
       <div className="adm-toolbar">
         <Buscador value={query} onChange={(next) => { setQuery(next); setProductLimit(PAGE.products) }} placeholder="Buscar producto u opción…" label="Buscar producto u opción" />

@@ -23,7 +23,9 @@ interface Env {
 interface FotosBucket {
   put(key: string, value: ArrayBuffer, options?: { httpMetadata?: { contentType?: string; cacheControl?: string } }): Promise<unknown>
   get(key: string): Promise<{ body: ReadableStream; httpEtag: string; httpMetadata?: { contentType?: string; cacheControl?: string } } | null>
-  delete(key: string): Promise<void>
+  delete(keys: string | string[]): Promise<void>
+  head(key: string): Promise<{ httpEtag: string } | null>
+  list(options: { prefix: string; cursor?: string }): Promise<{ objects: Array<{ key: string }>; truncated: boolean; cursor?: string }>
 }
 
 declare module 'cloudflare:workers' {

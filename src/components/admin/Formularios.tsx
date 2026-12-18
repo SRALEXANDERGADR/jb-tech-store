@@ -3,6 +3,7 @@
 // y socio. Todos con etiquetas visibles y los botones siempre abajo.
 import { Plus, ShoppingBag, X } from 'lucide-react'
 import { Layer, LayerHead } from '@/components/ui'
+import { lightPhoto } from '@/lib/ancho'
 import { hasOwnPrice, optionPrice, optionStock, parseOptions, tracksOptionStock } from '@/lib/variants'
 import type { Ctx } from './contexto'
 import { cents, emptySaleLine, firstSellableOption, lotStatuses, money, nextLotFor, purchaseDraftFor, shortDate } from './modelo'
@@ -106,7 +107,7 @@ export function FormCompra({ ctx }: { ctx: Ctx }) {
                 const variant = shown.variantImages?.find((entry) => entry.option === line.option)
                 return (
                   <div className="adm-restock-row" role="row" key={line.option}>
-                    <div className="adm-restock-option" role="cell">{variant?.image ? <img src={variant.image} alt="" width={40} height={40} /> : null}<span>{line.option}<small>hay {optionStock(shown, line.option)}</small></span></div>
+                    <div className="adm-restock-option" role="cell">{variant?.image ? <img src={lightPhoto(variant.image, 640)} alt="" width={40} height={40} /> : null}<span>{line.option}<small>hay {optionStock(shown, line.option)}</small></span></div>
                     <span role="cell"><input className="input num" type="number" inputMode="numeric" min={0} value={line.quantity} onChange={(event) => updatePurchaseLine(index, { quantity: event.target.value })} placeholder="0" aria-label={`Cantidad de ${line.option}`} /></span>
                     <span role="cell"><input className="input num" type="number" inputMode="decimal" min={0} step="0.01" value={line.unitCost} onChange={(event) => updatePurchaseLine(index, { unitCost: event.target.value })} placeholder={draft.sameCost || 'RD$'} aria-label={`Costo de cada ${line.option}`} /></span>
                   </div>

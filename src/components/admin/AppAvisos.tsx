@@ -2,6 +2,7 @@
 // el aviso de cada pedido nuevo en este teléfono o computadora.
 import { useEffect, useState } from 'react'
 import { Bell, BellOff, Check, ChevronDown, Smartphone, X } from 'lucide-react'
+import { errorText } from '@/lib/errores'
 import { getPushSetup, removePushSubscription, savePushSubscription, sendTestPush } from '@/lib/store'
 import { fromBase64Url, toBase64Url } from '@/lib/push'
 import { useConfirm } from '@/components/ui'
@@ -142,7 +143,7 @@ export function AppAndNotifications() {
   async function run(action: () => Promise<void>) {
     setWorking(true)
     setMessage('')
-    try { await action() } catch (caught) { setMessage(caught instanceof Error ? caught.message : 'Algo salió mal. Intenta de nuevo.') } finally { setWorking(false) }
+    try { await action() } catch (caught) { setMessage(errorText(caught, 'Algo salió mal. Intenta de nuevo.')) } finally { setWorking(false) }
   }
 
   const enable = () => run(async () => {
