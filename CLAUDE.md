@@ -150,4 +150,11 @@ Solo cambió la parte visual (frontend). No se tocó `src/lib/store.ts`, la base
   - **Teclado del teléfono:** `Layer` se encoge hasta donde empieza el teclado, para que no tape el campo ni el botón de abajo.
   - **Tienda:** `store/Foto.tsx` (dibujo de la categoría si el producto no tiene foto o la foto falla) y `store/vista.ts` (recuerda búsqueda, filtros y posición del catálogo). Los errores del formulario del pedido salen debajo de cada campo, en español.
   - **Finanzas y Socios:** cada número dice qué es y tiene «De dónde sale» (`Desglose` en `piezas.tsx`). Solo enseñan lo que calcula `cuentas.ts`, que no cambió.
+- **Tercera ronda (18 de diciembre de 2026), correcciones de la revisión del dueño.**
+  - **El crédito «GADR Net | gadrnet.com» es la insignia original de la marca del desarrollador y no se rediseña:** mismo texto, logo, colores, medidas y letra que en la tienda publicada, arriba del ©. Usa su propia letra (`public/fonts/inter-gadr.woff2`, Inter recortada a esas palabras; si cambia el texto hay que recortarla otra vez).
+  - **Animaciones de entrada:** `src/components/store/aparecer.ts` anima productos, títulos y textos al llegar a la pantalla (atributo `data-espera` mientras esperan); lo que se ve al abrir se anima en `store.css`. Si agregas una sección nueva, añade su selector a `GRUPOS`. Con «reducir movimiento» no se anima nada.
+  - **Garantía en la ficha:** el texto general de «Ventajas» solo sale si no habla de garantía; si el producto tiene `warranty`, se muestra la suya.
+  - **Fotos no cuadradas:** `Foto` con `relleno` llena los lados con la misma foto desenfocada, sin recortar el producto. Los recortes transparentes no llevan relleno.
+  - **Pruebas:** con la prueba local encendida, `node demo/probar.mjs` ejecuta todas y enseña el resultado de cada una (también en `demo/resultados.txt`). Se puede pedir un solo grupo: `tienda`, `detalles`, `atras`, `panel`, `teclado` o `app`. Usa Edge, Chrome o Brave ya instalado.
+  - **Error 500 suelto al editar:** lo da el servidor con `--desarrollo` mientras se recarga («createStartHandler is not a function»). No pasa en la versión compilada.
 - **Ideas que quedaron como propuesta** (piden tocar lógica o servidor): preguntas frecuentes editables desde «Textos».
