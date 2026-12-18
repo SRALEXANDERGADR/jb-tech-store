@@ -29,8 +29,8 @@ export type AdminData = { products: Product[]; orders: Order[]; customers: Custo
 /** Una opción (color/diseño/modelo) mientras se edita el producto. `key`
  * no cambia aunque se le cambie el nombre, y `originalName` es el nombre
  * que tenía guardado — así sus compras la siguen si se renombra. */
-export type OptionDraft = { key: string; name: string; originalName: string; image: string; description: string; price: string; stock: string }
-export type ProductDraft = { id?: number; name: string; category: string; description: string; price: string; originalPrice: string; stock: string; image: string; optionStock: boolean; options: OptionDraft[]; featured: boolean; isNew: boolean; bestSeller: boolean; active: boolean; warranty: string }
+export type OptionDraft = { key: string; name: string; originalName: string; image: string; description: string; price: string; stock: string; /** Lo que decía al abrir el formulario. */ seenStock?: number }
+export type ProductDraft = { id?: number; seen?: { stock: number; optionStock: boolean }; name: string; category: string; description: string; price: string; originalPrice: string; stock: string; image: string; optionStock: boolean; options: OptionDraft[]; featured: boolean; isNew: boolean; bestSeller: boolean; active: boolean; warranty: string }
 export type CustomerDraft = { id?: number; name: string; email: string; phone: string; address: string; notes: string }
 export type OrderDraft = { id: number; customerName: string; email: string; phone: string; address: string; notes: string; items: OrderItem[]; discount: number }
 export type PurchaseLine = { option: string; quantity: string; unitCost: string }
@@ -96,8 +96,9 @@ export function toDraft(product: Product): ProductDraft {
   return {
     id: product.id, name: product.name, category: product.category, description: product.description,
     price: String(product.price / 100), originalPrice: toMoneyInput(product.originalPrice), stock: String(product.stock), image: product.image,
+    seen: { stock: product.stock, optionStock: Boolean(product.optionStock) },
     optionStock: Boolean(product.optionStock),
-    options: normalizeVariants(product).map((entry) => ({ key: newKey(), name: entry.option, originalName: entry.option, image: entry.image, description: entry.description, price: toMoneyInput(entry.price ?? 0), stock: String(entry.stock ?? 0) })),
+    options: normalizeVariants(product).map((entry) => ({ key: newKey(), name: entry.option, originalName: entry.option, image: entry.image, description: entry.description, price: toMoneyInput(entry.price ?? 0), stock: String(entry.stock ?? 0), seenStock: entry.stock ?? 0 })),
     featured: product.featured, isNew: product.isNew, bestSeller: product.bestSeller, active: product.active, warranty: product.warranty ?? '',
   }
 }
@@ -336,36 +337,89 @@ export const CONTENT_GROUPS: Array<{ id: string; title: string; fields: ContentF
   ] },
 ]
 
-/** Achica la foto en el teléfono ANTES de subirla: máximo 1600 px de lado
- * y formato WebP (~85% calidad). Una foto de cámara de 4–6 MB queda en
- * ~200–400 KB: sube mucho más rápido y la tienda carga más rápido para
- * los clientes. Si el navegador no puede procesarla, se sube la original. */
-async function compressImage(file: File): Promise<File> {
-  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml') return file
+/** ¿La foto tiene partes transparentes? (Se mira en pequeño.) */
+function hasTransparency(canvas: HTMLCanvasElement) {
+  const small = document.createElement('canvas')
+  small.width = small.height = 48
+  const ctx = small.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return true
+  ctx.drawImage(canvas, 0, 0, 48, 48)
+  return ctx.getImageData(0, 0, 48, 48).data.some((value, index) => index % 4 === 3 && value < 250)
+}
+
+/** La foto achicada a `max` px de lado en WebP o, en los navegadores que no
+ * saben crearlo (los iPhone), en JPG. Si así pesa más, se queda la original. */
+async function shrinkPhoto(file: File, bitmap: ImageBitmap, max: number, quality: number): Promise<File> {
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return file
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const encode = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality))
+  let blob = await encode('image/webp')
+  if (blob?.type !== 'image/webp') blob = await encode(hasTransparency(canvas) ? 'image/png' : 'image/jpeg')
+  if (!blob || blob.size >= file.size) return file
+  return new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.${blob.type.split('/')[1]}`, { type: blob.type })
+}
+
+/** Prepara una foto en el teléfono ANTES de subirla: la principal (máximo
+ * 1600 px, ~200–400 KB en vez de los 4–6 MB de la cámara) y dos copias ligeras
+ * (1280 y 640 px) para que la tienda abra rápido. Si el navegador no puede
+ * procesarla, se usa tal cual. Un GIF no se toca: perdería el movimiento. */
+async function preparePhoto(file: File): Promise<{ main: File; copies: Array<[name: string, file: File]> }> {
+  const same = { main: file, copies: [['ancho-640', file], ['ancho-1280', file]] as Array<[string, File]> }
+  if (file.type === 'image/gif') return same
   try {
     const bitmap = await createImageBitmap(file)
-    const MAX = 1600
-    const scale = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height))
-    if (scale === 1 && file.size < 400_000) { bitmap.close(); return file }
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(bitmap.width * scale)
-    canvas.height = Math.round(bitmap.height * scale)
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const main = Math.max(bitmap.width, bitmap.height) <= 1600 && file.size < 400_000 ? file : await shrinkPhoto(file, bitmap, 1600, 0.85)
+    const medium = await shrinkPhoto(main, bitmap, 1280, 0.82)
+    const small = await shrinkPhoto(main, bitmap, 640, 0.8)
     bitmap.close()
-    const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.85))
-    if (!blob || blob.type !== 'image/webp' || blob.size >= file.size) return file
-    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp' })
+    return { main, copies: [['ancho-640', small], ['ancho-1280', medium]] }
   } catch {
-    return file
+    return same
   }
 }
 
-export async function uploadFile(original: File): Promise<string> {
-  const file = await compressImage(original)
-  const form = new FormData()
-  form.append('file', file)
+async function sendPhoto(form: FormData): Promise<string> {
   const response = await fetch('/api/upload', { method: 'POST', body: form })
-  const result = (await response.json()) as { url?: string; error?: string }
+  const result = (await response.json().catch(() => ({}))) as { url?: string; error?: string }
   if (!response.ok || !result.url) throw new Error(result.error || 'No pudimos subir la imagen.')
   return result.url
+}
+
+/** Fotos de la tienda (nombre y dirección) que todavía no tienen sus copias ligeras. */
+export async function photosWithoutCopies(products: Product[]): Promise<string[]> {
+  const used = new Set(products.flatMap((product) => [product.image, ...(product.variantImages || []).map((entry) => entry.image)]).filter((url) => url?.startsWith('/fotos/')))
+  if (!used.size) return []
+  const response = await fetch('/api/upload')
+  if (!response.ok) return []
+  const { ready } = (await response.json()) as { ready: string[] }
+  const done = new Set(ready.map((key) => `/fotos/${key}`))
+  return [...used].filter((url) => !done.has(url))
+}
+
+/** Crea las copias ligeras de una foto que ya está en la tienda. La original no cambia. */
+export async function createCopies(url: string) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('No pudimos leer la foto.')
+  const blob = await response.blob()
+  const key = url.slice('/fotos/'.length)
+  const { copies } = await preparePhoto(new File([blob], key, { type: blob.type }))
+  const form = new FormData()
+  form.append('photo', key)
+  for (const [name, file] of copies) form.append(name, file)
+  await sendPhoto(form)
+}
+
+export async function uploadFile(original: File): Promise<string> {
+  if (!original.type.startsWith('image/') || original.type.includes('svg')) throw new Error('Usa una foto JPG, PNG o WebP.')
+  const { main, copies } = await preparePhoto(original)
+  const form = new FormData()
+  form.append('file', main)
+  for (const [name, file] of copies) form.append(name, file)
+  return sendPhoto(form)
 }

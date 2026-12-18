@@ -1,0 +1,8 @@
+# Los archivos con nombre único (cambian de nombre en cada publicación) se
+# guardan un año en el teléfono: la segunda visita no los vuelve a pedir.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=2592000
+/*
+  X-Content-Type-Options: nosniff

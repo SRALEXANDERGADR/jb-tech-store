@@ -6,6 +6,7 @@ import {
   Search, Share2, ShieldCheck, ShoppingCart, SlidersHorizontal, Store, Truck, Wallet, X,
 } from 'lucide-react'
 import { cancelMyOrder, createOrder, getMyOrders, type CartLine } from '@/lib/store'
+import { errorText } from '@/lib/errores'
 import { optionPrice, optionStock, priceRange, resolveOption, tracksOptionStock, variantFor, lineName } from '@/lib/variants'
 import { ShareButton } from './ShareButton'
 import { ConfirmProvider, Layer, LayerHead, ToastProvider, WhatsAppIcon, money, useConfirm, useToast } from './ui'
@@ -18,7 +19,7 @@ import { ProductSheet } from './store/ProductSheet'
 import { Rail } from './store/Rail'
 import { SearchPanel } from './store/Search'
 import {
-  CUSTOMER_KEY, buildWhatsAppText, categoryIcon, defaultOption, discountPercent, loadHtml2Canvas, matchesQuery, normalizeText, parseOptions, readCustomer, readMyOrders,
+  CUSTOMER_KEY, buildWhatsAppText, categoryIcon, defaultOption, discountPercent, loadHtml2Canvas, matchesQuery, newOrderToken, normalizeText, parseOptions, readCustomer, readMyOrders,
   rememberOrder, shareProduct, instagramUrl, useWelcomeAudio, useWelcomeVoice,
 } from './store/shared'
 import type { MyOrder, Product, SavedCustomer, StoreData } from './store/shared'
@@ -171,7 +172,7 @@ function StorefrontView({ data, initialProductId }: Props) {
       void router.invalidate() // el inventario de la tienda se pone al día
       await loadMyOrders()
     } catch (caught) {
-      setOrdersError(caught instanceof Error ? caught.message : 'No pudimos cancelar el pedido.')
+      setOrdersError(errorText(caught, 'No pudimos cancelar el pedido.'))
     } finally {
       setOrdersBusy('')
     }
@@ -342,6 +343,11 @@ function StorefrontView({ data, initialProductId }: Props) {
     setCheckoutOpen(true)
   }
 
+  // Clave del envío. Si se va la señal y el cliente toca «Enviar» otra vez con
+  // lo mismo, va con la misma clave: el servidor sabe que es el mismo pedido y
+  // no hace dos. Si cambió algo, es un pedido distinto y lleva otra.
+  const sending = useRef({ content: '', token: '' })
+
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const formElement = event.currentTarget
@@ -358,7 +364,10 @@ function StorefrontView({ data, initialProductId }: Props) {
     setSubmitting(true)
     try {
       const customer = { name: String(form.get('name') || ''), phone: String(form.get('phone') || ''), email: String(form.get('email') || ''), address: String(form.get('address') || '') }
-      const result = await createOrder({ data: { ...customer, website: String(form.get('website') || ''), items: cart } })
+      const content = JSON.stringify([customer, cart])
+      if (sending.current.content !== content) sending.current = { content, token: newOrderToken() }
+      const result = await createOrder({ data: { ...customer, website: String(form.get('website') || ''), token: sending.current.token, items: cart } })
+      sending.current = { content: '', token: '' }
       if (result.token) {
         rememberOrder({ orderNumber: result.orderNumber, token: result.token })
         setHasOrders(true)
@@ -368,7 +377,7 @@ function StorefrontView({ data, initialProductId }: Props) {
       setConfirmation({ orderNumber: result.orderNumber, total: result.total, items: [...cart] })
       setCart([])
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No pudimos enviar el pedido.')
+      setError(errorText(caught, 'No pudimos enviar el pedido.'))
     } finally {
       setSubmitting(false)
     }

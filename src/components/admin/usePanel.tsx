@@ -8,6 +8,7 @@ import {
   getAdminData, login, logout, purgeCustomer, purgeOrder, purgeProduct, recordExpense, recordManualSale, recordPurchase, removePartner,
   restoreCustomer, restoreOrder, restoreProduct, saveContent, saveCustomer, savePartner, saveProduct, splitPurchase, updateOrder, updateOrderStatus,
 } from '@/lib/store'
+import { errorText } from '@/lib/errores'
 import { invoiceImage } from '@/lib/invoiceImage'
 import { optionFromName } from '@/lib/variants'
 import { textosAlDia } from '@/lib/textosTienda'
@@ -76,7 +77,7 @@ export function usePanel() {
   useEffect(() => {
     checkSession().then(async (ok) => {
       setAuthenticated(ok)
-      if (ok) await refresh().catch((caught) => setError(caught instanceof Error ? caught.message : 'No pudimos cargar los datos.'))
+      if (ok) await refresh().catch((caught) => setError(errorText(caught, 'No pudimos cargar los datos.')))
     }).catch(() => {
       // Sin conexión no se sabe si la sesión sigue abierta: se pide entrar de nuevo.
       setAuthenticated(false)
@@ -151,7 +152,7 @@ export function usePanel() {
       setAuthenticated(true)
       await refresh()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No pudimos iniciar sesión.')
+      setError(errorText(caught, 'No pudimos iniciar sesión.'))
     } finally {
       setBusy(false)
     }
@@ -169,7 +170,7 @@ export function usePanel() {
   async function retryLoad() {
     setBusy(true)
     setError('')
-    try { await refresh() } catch (caught) { setError(caught instanceof Error ? caught.message : 'No pudimos cargar los datos.') } finally { setBusy(false) }
+    try { await refresh() } catch (caught) { setError(errorText(caught, 'No pudimos cargar los datos.')) } finally { setBusy(false) }
   }
 
   /** Ejecuta una acción del servidor y vuelve a cargar los datos. `done` es
@@ -182,7 +183,7 @@ export function usePanel() {
       await refresh()
       if (done) toast.notify({ title: done, tone: 'success' })
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Ocurrió un error inesperado.')
+      setError(errorText(caught, 'Ocurrió un error inesperado.'))
     } finally {
       setBusy(false)
     }
@@ -273,6 +274,9 @@ export function usePanel() {
         image: draft.image,
         variantImages: draft.options.map((option, index) => ({ option: names[index], image: option.image, description: option.description, price: cents(option.price), stock: Math.round(Number(option.stock || 0)) })),
         optionStock: draft.optionStock && names.length > 0,
+        // Lo que decía el formulario al abrirse: si la cantidad no se tocó, el
+        // servidor respeta la de ahora (pudo entrar un pedido mientras tanto).
+        seen: draft.seen && { ...draft.seen, options: Object.fromEntries(draft.options.flatMap((option, index) => (option.seenStock === undefined ? [] : [[names[index], option.seenStock]]))) },
         renames: draft.options.map((option, index) => ({ from: option.originalName, to: names[index] })).filter((rename) => rename.from && rename.from !== rename.to),
         featured: draft.featured,
         isNew: draft.isNew,
@@ -295,7 +299,7 @@ export function usePanel() {
       const url = await uploadFile(file)
       setEditing((current) => (current ? { ...current, image: url } : current))
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No pudimos subir la imagen.')
+      setError(errorText(caught, 'No pudimos subir la imagen.'))
     } finally {
       setUploading(false)
       event.target.value = ''
@@ -311,7 +315,7 @@ export function usePanel() {
       const url = await uploadFile(file)
       updateOption(key, { image: url })
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No pudimos subir la imagen.')
+      setError(errorText(caught, 'No pudimos subir la imagen.'))
     } finally {
       setUploadingVariant(null)
       event.target.value = ''
@@ -347,7 +351,7 @@ export function usePanel() {
       await refresh()
       toast.notify({ title: 'Cliente enviado a la papelera', text: customer.name, actionLabel: 'Deshacer', duration: 6000, onAction: () => { void withBusy(() => restoreCustomer({ data: customer.id }), 'Cliente restaurado') } })
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Ocurrió un error inesperado.')
+      setError(errorText(caught, 'Ocurrió un error inesperado.'))
     } finally {
       setBusy(false)
     }

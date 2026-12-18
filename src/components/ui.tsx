@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Check, CircleHelp, Minus, Plus, X } from 'lucide-react'
+import { lightPhoto } from '@/lib/ancho'
 import { ajustarHistorial, openLayers } from './atras'
 
 // ─── Capas ─────────────────────────────────────────────────────────────
@@ -219,7 +220,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toast && (
           <div className="toast" key={toast.id} data-tone={toast.tone ?? 'neutral'} data-leaving={toast.leaving}>
             {toast.image
-              ? <img className="toast-media" src={toast.image} alt="" width={44} height={44} />
+              ? <img className="toast-media" src={lightPhoto(toast.image, 640)} alt="" width={44} height={44} />
               : <span className="toast-icon" aria-hidden="true">{toast.tone === 'danger' ? <AlertTriangle size={18} /> : <Check size={18} />}</span>}
             <div className="toast-text"><strong>{toast.title}</strong>{toast.text && <span>{toast.text}</span>}</div>
             {toast.actionLabel && <button type="button" className="toast-action" onClick={() => { toast.onAction?.(); dismiss() }}>{toast.actionLabel}</button>}

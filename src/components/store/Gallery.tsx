@@ -9,8 +9,8 @@ import type { GalleryItem } from './shared'
  * "1/5" se actualiza mientras se desliza; el índice "oficial" (el que
  * cambia la opción elegida) se confirma cuando el dedo se detiene, para
  * no pelear con el desplazamiento suave cuando se toca una miniatura. */
-export function Gallery({ items, index, onIndexChange, alt, category = '', className = '', arrows = false, eager = false, onZoom }: {
-  items: GalleryItem[]; index: number; onIndexChange: (index: number) => void; alt: string; category?: string; className?: string; arrows?: boolean; eager?: boolean
+export function Gallery({ items, index, onIndexChange, alt, category = '', className = '', arrows = false, eager = false, ancho = 640, onZoom }: {
+  items: GalleryItem[]; index: number; onIndexChange: (index: number) => void; alt: string; category?: string; className?: string; arrows?: boolean; eager?: boolean; ancho?: 640 | 1280
   /** Si se pasa, tocar la foto la abre en grande. */
   onZoom?: (index: number) => void
 }) {
@@ -46,7 +46,7 @@ export function Gallery({ items, index, onIndexChange, alt, category = '', class
     <div className={`gal ${className}`}>
       <div className="gal-track" ref={trackRef} onScroll={handleScroll}>
         {items.map((item, i) => {
-          const image = <Foto src={item.image} alt={item.option ? `${alt}, ${item.option}` : alt} category={category} size={600} eager={eager && i === 0} priority={eager && i === 0} texto relleno />
+          const image = <Foto src={item.image} alt={item.option ? `${alt}, ${item.option}` : alt} category={category} size={600} ancho={ancho} eager={eager && i === 0} priority={eager && i === 0} texto relleno />
           return onZoom
             ? <button type="button" className="gal-slide" key={`${item.image}-${i}`} onClick={() => onZoom(i)} aria-label={`Ver la foto ${i + 1} en grande`}>{image}</button>
             : <div className="gal-slide" key={`${item.image}-${i}`}>{image}</div>
@@ -69,6 +69,9 @@ export function PhotoViewer({ open, items, start, alt, onClose }: { open: boolea
   const trackRef = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(start)
   const [zoomed, setZoomed] = useState(false)
+  // En grande van las originales: solo se piden la que se mira y sus vecinas.
+  const vistas = useRef(new Set<number>())
+  if (open) for (const i of [index - 1, index, index + 1]) vistas.current.add(i)
   // Arrastre vertical para cerrar. Lo horizontal y el pellizco los maneja el
   // navegador (touch-action en store.css), así que aquí solo llega lo vertical.
   const arrastre = useRef<{ id: number; x: number; y: number; dy: number } | null>(null)
@@ -153,7 +156,7 @@ export function PhotoViewer({ open, items, start, alt, onClose }: { open: boolea
       <div className={`viewer-track ${zoomed ? 'is-zoomed' : ''}`} ref={trackRef} onScroll={handleScroll} onPointerDown={alTocar} onPointerMove={alArrastrar} onPointerUp={alSoltar} onPointerCancel={alSoltar}>
         {items.map((item, i) => (
           <div className={`viewer-slide ${zoomed && i === index ? 'zoomed' : ''}`} key={`${item.image}-${i}`}>
-            <img src={item.image} alt={item.option ? `${alt}, ${item.option}` : alt} draggable={false} decoding="async" onClick={toggleZoom} />
+            <img src={vistas.current.has(i) ? item.image : undefined} alt={item.option ? `${alt}, ${item.option}` : alt} draggable={false} decoding="async" onClick={toggleZoom} />
           </div>
         ))}
       </div>
