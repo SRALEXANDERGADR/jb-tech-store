@@ -321,7 +321,7 @@
 .gal-track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .gal-track::-webkit-scrollbar { display: none; }
 /* La foto se coloca con inset (no con alto en %) porque dentro de un <button> el porcentaje no se resuelve. */
-.gal-slide { position: relative; flex: 0 0 100%; min-width: 0; height: 100%; padding: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.gal-slide { position: relative; overflow: hidden; flex: 0 0 100%; min-width: 0; height: 100%; padding: 0; scroll-snap-align: start; scroll-snap-stop: always; }
 .gal-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; -webkit-user-drag: none; }
 button.gal-slide { cursor: zoom-in; }
 button.gal-slide:focus-visible { box-shadow: inset 0 0 0 3px var(--azul); border-radius: 0; }
@@ -667,20 +667,30 @@ button.gal-slide:focus-visible { box-shadow: inset 0 0 0 3px var(--azul); border
 .store .ftr-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .store .ftr-links a { display: flex; align-items: center; min-height: 44px; font-size: var(--t-14); }
 .store .ftr-bottom {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px;
-  max-width: var(--ancho); margin: 0 auto; padding: 14px 16px 18px; border-top: 1px solid var(--tinta-3); font-size: var(--t-13);
+  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+  max-width: var(--ancho); margin: 0 auto; padding: 22px 16px 20px; border-top: 1px solid var(--tinta-3); font-size: var(--t-13);
 }
-.gadr-credit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; font-size: var(--t-12); }
-.gadr-mark { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--tinta-3); border-radius: 8px; }
-.gadr-mark-icon { color: var(--azul-electrico); font-size: var(--t-11); font-weight: 800; letter-spacing: -0.04em; }
-.gadr-mark-word { color: #fff; font-size: var(--t-12); font-weight: 800; letter-spacing: 0.02em; }
-.gadr-mark-word small { margin-left: 3px; color: var(--cromo); font-size: var(--t-11); font-weight: 500; }
+/* Insignia de crédito de GADR Net: igual que en la tienda publicada. Tiene sus
+   propios colores, medidas y letra (Inter, recortada a estas palabras) y no
+   sigue la identidad de la tienda ni el modo oscuro. */
+@font-face { font-family: 'Inter GADR'; src: url('/fonts/inter-gadr.woff2') format('woff2-variations'); font-weight: 100 900; font-display: swap; }
+.gadr-credit {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; text-decoration: none; opacity: 0.85; transition: opacity 0.25s ease;
+  font-family: 'Inter GADR', 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; font-stretch: normal; font-feature-settings: normal; line-height: 1.5; letter-spacing: normal;
+}
+.gadr-credit:hover { opacity: 1; }
+.gadr-credit-text { font-size: 11px; color: #77839c; text-align: center; }
+.gadr-mark { display: flex; flex-direction: column; align-items: center; line-height: 1; flex-shrink: 0; }
+.gadr-mark-icon { position: relative; font: 700 16px/1 'Segoe UI', monospace; letter-spacing: -1px; color: #d8cdb0; }
+.gadr-mark-icon i { position: absolute; top: -4px; right: -7px; width: 4px; height: 4px; border-radius: 50%; background: #b2603c; }
+.gadr-mark-word { display: block; font-weight: 800; font-size: 13px; letter-spacing: 0.04em; color: #eaf0fb; text-align: center; margin-top: 3px; }
+.gadr-mark-word small { display: block; font-weight: 700; font-size: 7px; letter-spacing: 0.22em; color: #9fad90; margin-top: 1px; }
 @media (min-width: 768px) {
   .store .ftr-in { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); padding: 48px 24px 28px; }
-  .store .ftr-bottom { padding: 16px 24px 20px; }
+  .store .ftr-bottom { padding: 22px 24px 24px; }
 }
 @media (min-width: 900px) { .store .ftr { padding-bottom: 0; } }
-@media (hover: hover) and (pointer: fine) { .store .ftr-links a:hover, .gadr-credit:hover { color: #fff; } }
+@media (hover: hover) and (pointer: fine) { .store .ftr-links a:hover { color: #fff; } }
 
 /* ─────────────────────────── Barra inferior del teléfono ─────────────────────────── */
 .store .tabbar {
@@ -712,3 +722,75 @@ button.gal-slide:focus-visible { box-shadow: inset 0 0 0 3px var(--azul); border
 .status-page { display: grid; align-content: center; justify-items: start; gap: 10px; min-height: 100dvh; }
 .status-page h1 { margin: 0; }
 .status-page .btn { margin-top: 12px; }
+
+/* Relleno de las fotos que no son cuadradas: la misma foto, desenfocada. */
+.foto-fondo { position: absolute; inset: -24%; background-position: center; background-size: cover; filter: blur(26px); pointer-events: none; }
+.pcard-photo img.con-fondo, .gal-slide img.con-fondo, .store .mos-foto img.con-fondo { mix-blend-mode: normal; }
+.store .mos-foto img.con-fondo { padding: 0; }
+.pcard.is-out .foto-fondo { opacity: 0.5; }
+
+/* ─────────────────────────── Animaciones de entrada ───────────────────────────
+   Lo que está más abajo lo anima aparecer.ts cuando llega a la pantalla. Aquí
+   va lo que se ve al abrir: portada, categorías, fichas, carrito y búsqueda. */
+[data-espera] { opacity: 0; }
+@media print { [data-espera] { opacity: 1; } }
+
+@keyframes sube { from { opacity: 0; transform: translateY(16px); } }
+@keyframes descubre {
+  from { clip-path: polygon(0 -20%, 0% -20%, -12% 120%, 0 120%); transform: translateX(-18px); }
+  to { clip-path: polygon(0 -20%, 114% -20%, 102% 120%, 0 120%); transform: none; }
+}
+@keyframes foto-asienta { from { transform: scale(1.16); } }
+@keyframes franja { from { transform: translateX(34%); opacity: 0; } }
+@keyframes destello { from { transform: translateX(-130%) skewX(-11deg); } to { transform: translateX(260%) skewX(-11deg); } }
+
+.store .hero::before { animation: franja 1100ms var(--suave) backwards; }
+.store .hero h1 { animation: descubre 720ms var(--suave) 60ms backwards; }
+.store .hero-badge { animation: sube 480ms var(--suave) backwards; }
+.store .hero-desc { animation: sube 520ms var(--suave) 180ms backwards; }
+.store .hero-search { animation: sube 520ms var(--suave) 240ms backwards; }
+.store .hero-cta { animation: sube 520ms var(--suave) 300ms backwards; }
+.store .mos li { animation: sube 600ms var(--suave) calc(140ms + var(--i, 0) * 90ms) backwards; }
+.store .mos li:nth-child(2) { --i: 1; }
+.store .mos li:nth-child(3) { --i: 2; }
+.store .mos-foto .foto-vacia, .store .mos-foto img { animation: foto-asienta 900ms var(--suave) calc(140ms + var(--i, 0) * 90ms) backwards; }
+
+.store .cats h2 { animation: descubre 560ms var(--suave) 260ms backwards; }
+.store .cat { animation: sube 460ms var(--suave) calc(300ms + var(--i, 0) * 40ms) backwards; }
+.store .cat:nth-child(2) { --i: 1; }
+.store .cat:nth-child(3) { --i: 2; }
+.store .cat:nth-child(4) { --i: 3; }
+.store .cat:nth-child(5) { --i: 4; }
+.store .cat:nth-child(6) { --i: 5; }
+.store .cat:nth-child(7) { --i: 6; }
+.store .cat:nth-child(8) { --i: 7; }
+.store .cat:nth-child(n + 9) { --i: 8; }
+
+/* Un brillo cruza la etiqueta de oferta cuando aparece, una sola vez. */
+.offer-tag::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 45%; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent); transform: translateX(-130%) skewX(-11deg); animation: destello 900ms var(--suave) 700ms;
+}
+
+/* Lo que se abre encima: ficha, carrito, pedidos y búsqueda. */
+.pd-info > *, .cart-line, .mo-order, .sr-list li, .sr-cats, .checkout-form > *, .legal-page > * { animation: sube 420ms var(--suave) calc(40ms + var(--i, 0) * 45ms) backwards; }
+.pd-info .pd-title { animation-name: descubre; animation-duration: 560ms; }
+.pd-media { animation: sube 420ms var(--suave) backwards; }
+:is(.pd-info, .sr-list, .checkout-form, .legal-page) > :nth-child(2), .cart-line:nth-child(2), .mo-order:nth-child(2) { --i: 1; }
+:is(.pd-info, .sr-list, .checkout-form, .legal-page) > :nth-child(3), .cart-line:nth-child(3), .mo-order:nth-child(3) { --i: 2; }
+:is(.pd-info, .sr-list, .checkout-form, .legal-page) > :nth-child(4), .cart-line:nth-child(4), .mo-order:nth-child(4) { --i: 3; }
+:is(.pd-info, .sr-list, .checkout-form, .legal-page) > :nth-child(5), .cart-line:nth-child(n + 5), .mo-order:nth-child(n + 5) { --i: 4; }
+:is(.pd-info, .sr-list, .checkout-form, .legal-page) > :nth-child(n + 6) { --i: 5; }
+
+/* Al pasar el cursor o tocar, la foto del producto responde. */
+.pcard-photo img, .gal-slide img { transition: transform 420ms var(--suave); }
+.pcard:active { transform: scale(0.985); }
+.pcard { transition: border-color var(--t-estado) var(--suave), box-shadow var(--t-estado) var(--suave), transform var(--t-toque) var(--suave); }
+@media (hover: hover) and (pointer: fine) {
+  .pcard:hover { transform: translateY(-4px); }
+  .pcard:hover .pcard-photo img, .pcard:hover .gal-slide img { transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer-tag::after { display: none; }
+  .pcard:hover, .pcard:active, .pcard:hover img { transform: none !important; }
+}

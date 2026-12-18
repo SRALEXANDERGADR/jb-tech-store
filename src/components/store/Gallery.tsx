@@ -46,7 +46,7 @@ export function Gallery({ items, index, onIndexChange, alt, category = '', class
     <div className={`gal ${className}`}>
       <div className="gal-track" ref={trackRef} onScroll={handleScroll}>
         {items.map((item, i) => {
-          const image = <Foto src={item.image} alt={item.option ? `${alt}, ${item.option}` : alt} category={category} size={600} eager={eager && i === 0} priority={eager && i === 0} texto />
+          const image = <Foto src={item.image} alt={item.option ? `${alt}, ${item.option}` : alt} category={category} size={600} eager={eager && i === 0} priority={eager && i === 0} texto relleno />
           return onZoom
             ? <button type="button" className="gal-slide" key={`${item.image}-${i}`} onClick={() => onZoom(i)} aria-label={`Ver la foto ${i + 1} en grande`}>{image}</button>
             : <div className="gal-slide" key={`${item.image}-${i}`}>{image}</div>

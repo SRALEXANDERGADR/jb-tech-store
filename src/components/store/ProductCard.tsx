@@ -70,7 +70,7 @@ export const ProductCard = memo(function ProductCard({ product, onAdd, onOpen, o
     <article className={`pcard ${compact ? 'pcard-compact' : ''} ${soldOut ? 'is-out' : ''}`} onClick={open}>
       <div className="pcard-media">
         {compact
-          ? <div className="pcard-photo"><Foto src={product.image} category={product.category} size={400} eager={eager} texto /></div>
+          ? <div className="pcard-photo"><Foto src={product.image} category={product.category} size={400} eager={eager} texto relleno /></div>
           : <Gallery items={gallery} index={index} onIndexChange={handleIndex} alt={product.name} category={product.category} className="pcard-gallery" eager={eager} />}
         <div className="pcard-flags">
           {percent > 0 && <span className="offer-tag"><span>-{percent}%</span></span>}

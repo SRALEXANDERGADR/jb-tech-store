@@ -10,6 +10,7 @@ import { optionPrice, optionStock, priceRange, resolveOption, tracksOptionStock,
 import { ShareButton } from './ShareButton'
 import { ConfirmProvider, Layer, LayerHead, ToastProvider, WhatsAppIcon, money, useConfirm, useToast } from './ui'
 import { CartPanel, CheckoutForm, OrderConfirmation, OrderReceipt, lineKey } from './store/Checkout'
+import { useAparecer } from './store/aparecer'
 import { Foto } from './store/Foto'
 import { MyOrders } from './store/MyOrders'
 import { ProductCard } from './store/ProductCard'
@@ -63,6 +64,7 @@ function StorefrontView({ data, initialProductId }: Props) {
   const whatsappUrl = `https://wa.me/${whatsappDigits}`
   const { notify, dismiss: dismissToast } = useToast()
   const confirm = useConfirm()
+  useAparecer()
 
   const welcomeMode = copy.welcomeVoiceMode || 'desactivado'
   const welcomeAudioUrl = copy.welcomeVoiceGender === 'hombre' ? (copy.welcomeAudioUrlHombre || '') : (copy.welcomeAudioUrl || '')
@@ -492,7 +494,7 @@ function StorefrontView({ data, initialProductId }: Props) {
                 return (
                   <li key={product.id}>
                     <button type="button" className="mos-item" onClick={() => openProduct(product, defaultOption(product), 0)}>
-                      <span className="mos-foto"><Foto src={product.image} category={product.category} size={360} eager priority={i === 0} />{percent > 0 && <span className="offer-tag"><span>-{percent}%</span></span>}</span>
+                      <span className="mos-foto"><Foto src={product.image} category={product.category} size={360} eager priority={i === 0} relleno />{percent > 0 && <span className="offer-tag"><span>-{percent}%</span></span>}</span>
                       <span className="mos-info">
                         <span className="mos-name">{product.name}</span>
                         <span className="mos-price num">{range.min !== range.max && <small>Desde</small>}<b>{money(range.min)}</b>{percent > 0 && <s><span className="sr-only">Antes </span>{money(product.originalPrice)}</s>}</span>
@@ -652,14 +654,15 @@ function StorefrontView({ data, initialProductId }: Props) {
         </nav>
       </div>
       <div className="ftr-bottom">
-        <p>© {new Date().getFullYear()} {copy.brandName}</p>
+        {/* Crédito de GADR Net: es la insignia original de la marca. No se rediseña. */}
         <a className="gadr-credit" href="https://gadrnet.com" target="_blank" rel="noopener noreferrer">
-          <span className="gadr-credit-text">{copy.developerCredit || 'Diseño y desarrollo de la tienda'}: GADR Net | gadrnet.com</span>
+          <span className="gadr-credit-text">Diseño y desarrollo de la tienda: GADR Net | gadrnet.com</span>
           <span className="gadr-mark" aria-hidden="true">
-            <span className="gadr-mark-icon">&lt;/&gt;</span>
+            <span className="gadr-mark-icon">&lt;/&gt;<i /></span>
             <span className="gadr-mark-word">GADR<small>Net</small></span>
           </span>
         </a>
+        <p>© {new Date().getFullYear()} {copy.brandName}</p>
       </div>
     </footer>
 
