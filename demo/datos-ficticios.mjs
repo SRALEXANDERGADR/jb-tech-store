@@ -19,6 +19,7 @@ function guardarFoto([tipo, color, opciones = {}]) {
 }
 
 // caja: con qué dinero se compró ('capital', 'reinversion' o 'socio:1').
+// sinFoto: el producto queda sin foto, para ver cómo se presenta.
 // o: opciones [nombre, foto, unidades, precio propio (0 = el general)].
 const PRODUCTOS = [
   { k: 'iphone12', n: 'iPhone 12 de 64 GB, usado en excelente estado', c: 'Teléfonos', d: 'Pantalla de 6.1 pulgadas, batería por encima del 85 % y cámara doble. Revisado y desbloqueado para cualquier compañía. Incluye cable de carga.', p: 14500, costo: 11200, g: '30 días', f: ['telefono', 'marino', { proporcion: '3:4' }], porOpcion: true, dest: true, o: [['Negro', ['telefono', 'negro', { proporcion: '3:4' }], 1, 0], ['Azul', ['telefono', 'marino', { proporcion: '3:4' }], 2, 0], ['Blanco', ['telefono', 'blanco', { proporcion: '3:4' }], 1, 15000]] },
@@ -63,7 +64,7 @@ const PRODUCTOS = [
   { k: 'diademagamer', n: 'Audífonos gamer con micrófono', c: 'Gaming', d: 'Almohadillas grandes y micrófono que se dobla.', p: 1400, costo: 900, g: '30 días', f: ['diadema', 'rojo', { fondo: 'noche' }], u: 4 },
 
   { k: 'bombillo', n: 'Bombillo inteligente wifi de colores', c: 'Otros', d: 'Cambia el color y enciéndelo desde el teléfono.', p: 450, costo: 250, f: ['bombillo', 'amarillo', { fondo: 'calido' }], u: 7 },
-  { k: 'aro', n: 'Trípode con aro de luz de 10 pulgadas', c: 'Otros', d: 'Para videos y fotos con buena luz. Altura ajustable.', p: 1100, costo: 690, f: ['aro', 'negro', { proporcion: '3:4' }], u: 3 },
+  { k: 'aro', sinFoto: true, n: 'Trípode con aro de luz de 10 pulgadas', c: 'Otros', d: 'Para videos y fotos con buena luz. Altura ajustable.', p: 1100, costo: 690, f: ['aro', 'negro', { proporcion: '3:4' }], u: 3 },
 
   { k: 'oculto', n: 'Funda para tablet de 10 pulgadas', c: 'Accesorios', d: 'Guardado como borrador: todavía no se muestra en la tienda.', p: 650, costo: 380, f: ['caja', 'marino', { texto: 'FUNDA' }], u: 4, activo: false },
   { k: 'borrado1', n: 'Cable micro USB de 1 metro', c: 'Cargadores y Cables', d: 'Para equipos anteriores.', p: 100, costo: 40, f: ['cable', 'gris'], u: 0, borradoHace: 6 },
@@ -165,7 +166,7 @@ export async function sembrar(db) {
     const creado = hace(70 - orden, 11)
     const id = await insertar('products', {
       name: p.n, category: p.c, description: p.d, options: opciones.map((o) => o[0]).join(', '), price: RD(p.p), original_price: RD(p.antes || 0),
-      stock: quedan, cost: RD(p.costo), image: guardarFoto(p.f), variant_images: j(variantes), option_stock: Boolean(p.porOpcion),
+      stock: quedan, cost: RD(p.costo), image: p.sinFoto ? '' : guardarFoto(p.f), variant_images: j(variantes), option_stock: Boolean(p.porOpcion),
       featured: Boolean(p.dest), is_new: Boolean(p.nuevo), best_seller: Boolean(p.mas), warranty: p.g || '', active: p.activo !== false,
       created_at: creado, deleted_at: p.borradoHace ? hace(p.borradoHace) : null,
     })
