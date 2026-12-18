@@ -445,23 +445,73 @@
 .adm-state.is-danger { background-color: var(--peligro-suave); border-color: var(--peligro-borde); color: var(--peligro-texto); }
 
 /* ───────────────────── 7. Finanzas y socios ───────────────────── */
-.adm-money { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.adm-money-hero { grid-column: 1 / -1; display: grid; align-content: center; gap: 4px; padding: 18px; background: var(--destacado); color: #fff; border-radius: var(--r-20); }
-.adm-money-label { font-size: var(--t-14); font-weight: 600; color: var(--cromo); }
-.adm-money-value { font-size: clamp(2.125rem, 9.5vw, 2.875rem); font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; line-height: 1.05; overflow-wrap: anywhere; }
-.adm-money-hero p { margin-top: 4px; font-size: var(--t-13); line-height: 1.45; color: var(--cromo); max-width: 54ch; }
-@media (max-width: 359.98px) { .adm-money > .adm-stat-lg { grid-column: 1 / -1; } }
-@media (min-width: 900px) {
-  .adm-money { grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)); }
-  .adm-money-hero { grid-column: 1; grid-row: 1 / span 2; padding: 24px; }
-}
+.adm-money-value { font-size: clamp(2.25rem, 10vw, 3.25rem); font-weight: 800; font-stretch: 108%; letter-spacing: -0.03em; line-height: 1.05; overflow-wrap: anywhere; }
 
-.adm-accounts { display: grid; gap: 16px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
-.adm-accounts h3 { font-size: var(--t-14); font-weight: 700; margin-bottom: 2px; }
-.adm-dl { margin: 0; }
-.adm-dl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--linea); font-size: var(--t-14); }
-.adm-dl-row dt { color: var(--texto-2); }
-.adm-dl-row dd { margin: 0; flex: none; font-weight: 650; }
+/* «Puedes retirar»: la respuesta a la izquierda y la cuenta a la derecha. */
+.adm-cash { display: grid; overflow: hidden; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--r-20); }
+.adm-cash-main { display: grid; align-content: center; justify-items: start; gap: 6px; padding: 20px 18px; background: var(--destacado); color: #fff; }
+.adm-cash-main h2 { font-size: var(--t-16); font-weight: 650; }
+.adm-cash-main p { max-width: 40ch; color: var(--cromo); font-size: var(--t-14); line-height: 1.45; }
+.adm-cash-main .btn { margin-top: 8px; }
+.adm-cash-detail { display: grid; align-content: center; gap: 4px; padding: 16px 18px; }
+.adm-cash-detail h3 { font-size: var(--t-14); font-weight: 700; }
+.adm-cash-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.adm-cash-two p { display: grid; gap: 1px; padding: 10px 12px; background: var(--papel); border-radius: var(--r-14); font-size: var(--t-13); color: var(--texto-2); }
+.adm-cash-two b { color: var(--texto); font-size: var(--t-20); font-weight: 750; font-stretch: 106%; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.adm-cash-two small { color: var(--texto-3); font-size: var(--t-12); }
+@media (min-width: 900px) { .adm-cash { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } .adm-cash-main { padding: 30px; } .adm-cash-detail { padding: 22px 28px; } }
+
+/* Una cuenta como en papel. */
+.adm-ledger { margin: 0; font-size: var(--t-14); }
+.adm-ledger > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; }
+.adm-ledger dt { position: relative; min-width: 0; padding-left: 1.35em; color: var(--texto-2); }
+.adm-ledger dd { flex: none; margin: 0; font-weight: 600; }
+.adm-ledger-sign { position: absolute; left: 0; color: var(--texto-3); font-weight: 700; }
+.adm-ledger .is-total { margin-top: 3px; border-top: 2px solid var(--linea-fuerte); }
+.adm-ledger .is-total dt, .adm-ledger .is-total dd { color: var(--texto); font-weight: 750; }
+
+/* Cajas de dinero. */
+.adm-boxes { display: grid; gap: 10px; align-items: start; }
+@media (min-width: 720px) { .adm-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } }
+.adm-box { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 16px; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--r-20); }
+.adm-box h3 { display: flex; align-items: center; gap: 10px; font-size: var(--t-15); font-weight: 650; }
+.adm-box-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--neutro-suave); color: var(--texto-2); }
+.adm-box.is-azul .adm-box-icon { background: var(--azul-suave); color: var(--azul-tinta); }
+.adm-box.is-ambar .adm-box-icon { background: var(--alerta-suave); color: var(--alerta-tinta); }
+.adm-box-value { font-size: var(--t-30); font-weight: 800; font-stretch: 106%; letter-spacing: -0.025em; line-height: 1.1; overflow-wrap: anywhere; }
+.adm-box-value.is-negative, .adm-partner-gain .is-negative { color: var(--peligro-texto); }
+.adm-box > p { color: var(--texto-2); font-size: var(--t-14); line-height: 1.45; }
+.adm-box > .adm-box-warn { padding: 10px 12px; border-radius: 12px; background: var(--peligro-suave); color: var(--peligro-texto); font-size: var(--t-13); }
+.adm-box-more > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-bottom: -8px; color: var(--azul-enlace); font-size: var(--t-14); font-weight: 600; cursor: pointer; list-style: none; border-radius: 8px; }
+.adm-box-more > summary::-webkit-details-marker { display: none; }
+.adm-box-more > summary:focus-visible { box-shadow: var(--foco); }
+.adm-box-more > summary svg { transition: transform var(--t-estado) var(--suave); }
+.adm-box-more[open] > summary { margin-bottom: 0; }
+.adm-box-more[open] > summary svg { transform: rotate(180deg); }
+.adm-list-note { padding: 0 16px 8px; }
+
+/* Vendiste − te costó = ganaste. En el teléfono, una debajo de otra. */
+.adm-equation { display: grid; margin: 0; }
+.adm-equation > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.adm-equation dt { color: var(--texto-2); font-size: var(--t-14); }
+.adm-equation dd { margin: 0; font-size: var(--t-18); font-weight: 700; font-stretch: 104%; letter-spacing: -0.02em; white-space: nowrap; }
+.adm-equation .is-minus dd::before { content: '− '; color: var(--texto-3); }
+.adm-equation .is-result { border-top: 2px solid var(--linea-fuerte); }
+.adm-equation .is-result dt { color: var(--texto); font-weight: 650; }
+.adm-equation .is-result dd { font-weight: 800; font-size: var(--t-24); }
+@media (min-width: 640px) {
+  .adm-equation { grid-auto-flow: column; justify-content: start; align-items: end; gap: 46px; }
+  .adm-equation > div { position: relative; display: grid; gap: 0; padding: 0; }
+  .adm-equation dt { font-size: var(--t-13); }
+  .adm-equation dd { font-size: var(--t-24); }
+  .adm-equation .is-result { border: 0; }
+  .adm-equation .is-minus dd::before, .adm-equation .is-result dd::before { content: '−'; position: absolute; left: -30px; color: var(--texto-3); font-weight: 600; }
+  .adm-equation .is-result dd::before { content: '='; }
+}
+.adm-rules { display: grid; gap: 14px 28px; }
+.adm-rules h3 { font-size: var(--t-14); font-weight: 700; }
+.adm-rules p { color: var(--texto-2); font-size: var(--t-14); line-height: 1.5; }
+@media (min-width: 800px) { .adm-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Lotes de compra. */
 .adm-lots { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
@@ -479,6 +529,14 @@
 .adm-lot-foot { font-size: var(--t-13); color: var(--texto-3); overflow-wrap: anywhere; }
 .adm-lot .adm-inline-actions { align-items: center; justify-content: space-between; }
 .adm-lot-delete { margin-left: auto; font-size: var(--t-13); text-decoration: none; }
+.adm-lot-numbers span { margin-left: 10px; color: var(--texto-3); }
+/* En pantallas anchas, una fila por compra: se comparan mejor que en cuadros. */
+@media (min-width: 1200px) {
+  .adm-block > .adm-lots { grid-template-columns: minmax(0, 1fr); gap: 0; overflow: hidden; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--r-20); }
+  .adm-block > .adm-lots > .adm-lot { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.05fr) 80px minmax(0, 0.9fr) 130px; align-items: center; gap: 18px; padding: 12px 18px; border: 0; border-radius: 0; }
+  .adm-block > .adm-lots > .adm-lot + .adm-lot { border-top: 1px solid var(--linea); }
+  .adm-block > .adm-lots .adm-lot-top { align-items: center; gap: 12px; }
+}
 .adm-lots-group { display: grid; gap: 8px; }
 .adm-lots-group h3 { font-size: var(--t-15); font-weight: 700; }
 .adm-lots-group h3 small { margin-left: 6px; font-size: var(--t-13); font-weight: 500; color: var(--texto-3); }
@@ -492,17 +550,26 @@
 .adm-partner-head { display: flex; align-items: center; gap: 12px; }
 .adm-partner-head > div { min-width: 0; display: grid; gap: 2px; }
 .adm-partner-head h2 { font-size: var(--t-18); font-weight: 750; font-stretch: 106%; overflow-wrap: anywhere; }
-.adm-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.adm-stats > .adm-stat-lg { grid-column: span 6; background: var(--papel); border-color: transparent; }
-.adm-stats > .adm-stat-md { grid-column: span 3; }
-.adm-stats > .adm-stat-sm { grid-column: span 2; }
-@media (max-width: 479.98px) {
-  .adm-stats > .adm-stat-md { grid-column: span 6; }
-  .adm-stats > .adm-stat-sm { grid-column: span 6; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-}
+.adm-partner-part { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--linea); }
+.adm-partner-gain { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.adm-partner-gain h3 { font-size: var(--t-15); font-weight: 650; }
+.adm-partner-gain strong { font-size: var(--t-20); font-weight: 800; font-stretch: 106%; letter-spacing: -0.02em; }
+.adm-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.adm-side-card { display: grid; align-content: start; grid-template-rows: auto auto 1fr; gap: 4px; min-width: 0; padding: 12px; background: var(--papel); border-radius: var(--r-14); }
+.adm-side-card h4 { display: flex; align-items: baseline; gap: 7px; font-size: var(--t-13); font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.adm-side-card i { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--adm-serie-2); }
+.adm-side-card.is-socio i { background: var(--adm-serie-3); }
+.adm-side-card > strong { font-size: var(--t-24); font-weight: 800; font-stretch: 106%; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; }
+.adm-side-card dl { align-self: end; margin: 4px 0 0; padding-top: 4px; border-top: 1px solid var(--linea); font-size: var(--t-13); }
+.adm-side-card dl div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 3px 0; }
+.adm-side-card dt { color: var(--texto-3); }
+.adm-side-card dd { margin: 0; font-weight: 650; }
+@media (max-width: 479.98px) { .adm-side-card dl div { display: grid; padding: 5px 0; } }
+@media (max-width: 359.98px) { .adm-sides { grid-template-columns: minmax(0, 1fr); } }
 .adm-partner-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.adm-partner-actions .btn { padding-inline: 10px; font-size: var(--t-14); }
-@media (max-width: 479px) { .adm-partner-actions > :first-child, .adm-partner-actions > :last-child { grid-column: 1 / -1; } }
+.adm-partner-actions .btn { padding-inline: 8px; font-size: var(--t-14); white-space: normal; line-height: 1.2; }
+.adm-partner-foot { display: flex; justify-content: space-between; gap: 8px; margin: 0 -6px; padding-top: 4px; border-top: 1px solid var(--linea); }
+.adm-danger-text { color: var(--peligro-texto); }
 
 /* ───────────────────── 8. Gráficas ───────────────────── */
 .adm-chart-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding: 16px; }

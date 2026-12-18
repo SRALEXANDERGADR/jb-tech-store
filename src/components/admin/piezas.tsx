@@ -106,6 +106,36 @@ export function Dato({ label, value, note, size = 'md', tone }: { label: ReactNo
   )
 }
 
+export type Renglon = { label: ReactNode; value: number; resta?: boolean }
+/** Una cuenta escrita como en papel: lo que suma, lo que resta y el resultado.
+ * Solo muestra cifras que ya calculó cuentas.ts; aquí no se calcula nada. */
+export function Desglose({ renglones, total, value }: { renglones: Renglon[]; total: ReactNode; value: number }) {
+  return (
+    <dl className="adm-ledger">
+      {renglones.map((renglon, index) => (
+        <div key={index} className={renglon.resta ? 'is-minus' : ''}>
+          <dt><span className="adm-ledger-sign" aria-hidden="true">{renglon.resta ? '−' : '+'}</span>{renglon.resta && <span className="sr-only">Se resta: </span>}{renglon.label}</dt>
+          <dd className="num">{money(renglon.value)}</dd>
+        </div>
+      ))}
+      <div className="is-total"><dt><span className="adm-ledger-sign" aria-hidden="true">=</span>{total}</dt><dd className="num">{money(value)}</dd></div>
+    </dl>
+  )
+}
+
+/** Una caja de dinero: su nombre, cuánto hay, para qué sirve y, al abrirla, de dónde sale. */
+export function Caja({ icon: Icon, label, value, children, tone, desglose, aviso }: { icon: Icono; label: string; value: number; children: ReactNode; tone?: 'azul' | 'ambar'; desglose?: ReactNode; aviso?: ReactNode }) {
+  return (
+    <article className={`adm-box ${tone ? `is-${tone}` : ''}`}>
+      <h3><span className="adm-box-icon" aria-hidden="true"><Icon size={18} /></span>{label}</h3>
+      <strong className={`adm-box-value num ${value < 0 ? 'is-negative' : ''}`}>{money(value)}</strong>
+      <p>{children}</p>
+      {aviso && <p className="adm-box-warn">{aviso}</p>}
+      {desglose && <details className="adm-box-more"><summary>De dónde sale<ChevronDown size={16} aria-hidden="true" /></summary>{desglose}</details>}
+    </article>
+  )
+}
+
 /** Botón de una barra de acciones: icono arriba y su nombre debajo. */
 export function Accion({ icon: Icon, label, onClick, disabled, danger }: { icon: Icono; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return (
@@ -210,11 +240,11 @@ export function LotRow({ lot, status, showProduct, general, partnerName, busy, o
         </div>
         <span className={`badge ${status === 'ahora' ? 'badge-success' : status === 'espera' ? 'badge-warning' : ''}`}>{STATUS_LABEL[status]}</span>
       </div>
-      <p className="adm-lot-numbers num"><b>{lot.quantity} × {money(lot.unitCost)}</b> = {money(lot.totalCost)} · {shortDate(lot.createdAt)}</p>
+      <p className="adm-lot-numbers num"><b>{lot.quantity} × {money(lot.unitCost)}</b> = {money(lot.totalCost)}<span>{shortDate(lot.createdAt)}</span></p>
       <div className="adm-lot-bar" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>
       <p className="adm-lot-foot">
-        {sold <= 0 ? `Nada vendido todavía · quedan ${lot.remainingQuantity}` : lot.remainingQuantity > 0 ? `Vendidas ${sold} · quedan ${lot.remainingQuantity}` : `Se vendieron las ${lot.quantity}`}
-        {lot.notes ? ` · ${lot.notes}` : ''}
+        {sold <= 0 ? `Nada vendido todavía, quedan ${lot.remainingQuantity}` : lot.remainingQuantity > 0 ? `Vendidas ${sold}, quedan ${lot.remainingQuantity}` : `Se vendieron las ${lot.quantity}`}
+        {lot.notes ? `. ${lot.notes}` : ''}
       </p>
       {(onSplit || lot.remainingQuantity > 0) && (
         <div className="adm-inline-actions">

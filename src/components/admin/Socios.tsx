@@ -1,9 +1,9 @@
 // Socios: personas que ponen dinero para comprar mercancía. Cada una con su
 // caja, su ganancia y lo que le toca a cada quien.
-import { Handshake, Pencil, Plus, RotateCcw, ShoppingBag, Trash2, Wallet } from 'lucide-react'
+import { ChevronDown, Handshake, Pencil, Plus, RotateCcw, ShoppingBag, Trash2, Wallet } from 'lucide-react'
 import type { Ctx } from './contexto'
 import { money } from './modelo'
-import { Dato, Encabezado, Plegable, Vacio } from './piezas'
+import { Desglose, Encabezado, Plegable, Vacio } from './piezas'
 
 export function Socios({ ctx }: { ctx: Ctx }) {
   const { activePartners, partnerStats, busy, openPartner, openPurchase, openExpense, confirmRemovePartner } = ctx
@@ -29,36 +29,76 @@ export function Socios({ ctx }: { ctx: Ctx }) {
               <span className="adm-avatar" aria-hidden="true">{stat.partner.name.trim().charAt(0).toUpperCase()}</span>
               <div>
                 <h2 id={`adm-socio-${stat.partner.id}`}>{stat.partner.name}</h2>
-                <p className="adm-muted">Invirtió {money(stat.partner.capital)} · le toca el {stat.partner.percent}% de la ganancia</p>
+                <p className="adm-muted">Invirtió {money(stat.partner.capital)} y le toca el {stat.partner.percent}% de la ganancia</p>
               </div>
             </header>
 
-            <div className="adm-stats">
-              <Dato size="lg" label="Su dinero ahora" value={money(stat.caja)} note={`Con la mercancía que queda serían ${money(stat.caja + stat.mercancia)}`} />
-              <Dato label={`Le toca a ${stat.partner.name} (${stat.partner.percent}%)`} value={money(stat.leQueda)} note={stat.pagado > 0 ? <>Ganó {money(stat.parteSocio)} · ya se le entregó {money(stat.pagado)}{stat.pagado > stat.parteSocio ? ` (${money(stat.pagado - stat.parteSocio)} salió de su dinero)` : ''}</> : undefined} />
-              <Dato label={`Te toca a ti (${100 - stat.partner.percent}%)`} value={money(stat.restante)} note={stat.sacado > 0 ? <>Ganaste {money(stat.parteDuena)} · ya sacaste {money(stat.sacado)}</> : undefined} />
-              <Dato size="sm" label="Ganancia de su mercancía" value={money(stat.ganancia)} />
-              <Dato size="sm" label="En mercancía" value={money(stat.mercancia)} />
-              <Dato size="sm" label="Ya se le entregó" value={money(stat.pagado)} />
-            </div>
+            <section className="adm-partner-part" aria-label="Ganancia de su mercancía">
+              <div className="adm-partner-gain"><h3>Ganancia de su mercancía</h3><strong className="num">{money(stat.ganancia)}</strong></div>
+              {stat.ganancia > 0 && (
+                <div className="adm-split-bar" aria-hidden="true">
+                  {stat.parteSocio > 0 && <span style={{ flexGrow: stat.parteSocio, background: 'var(--adm-serie-3)' }} />}
+                  {stat.parteDuena > 0 && <span style={{ flexGrow: stat.parteDuena, background: 'var(--adm-serie-2)' }} />}
+                </div>
+              )}
+              <div className="adm-sides">
+                <div className="adm-side-card is-socio">
+                  <h4><i aria-hidden="true" />Le toca a {stat.partner.name}</h4>
+                  <strong className="num">{money(stat.leQueda)}</strong>
+                  <dl>
+                    <div><dt>Ganó (el {stat.partner.percent}%)</dt><dd className="num">{money(stat.parteSocio)}</dd></div>
+                    <div><dt>Ya se le entregó</dt><dd className="num">{money(stat.pagado)}</dd></div>
+                    {stat.pagado > stat.parteSocio && <div><dt>De eso, salió de su dinero</dt><dd className="num">{money(stat.pagado - stat.parteSocio)}</dd></div>}
+                  </dl>
+                </div>
+                <div className="adm-side-card">
+                  <h4><i aria-hidden="true" />Te toca a ti</h4>
+                  <strong className="num">{money(stat.restante)}</strong>
+                  <dl>
+                    <div><dt>Ganaste (el {100 - stat.partner.percent}%)</dt><dd className="num">{money(stat.parteDuena)}</dd></div>
+                    <div><dt>Ya sacaste</dt><dd className="num">{money(stat.sacado)}</dd></div>
+                  </dl>
+                </div>
+              </div>
+            </section>
+
+            <section className="adm-partner-part" aria-label={`Dinero de ${stat.partner.name}`}>
+              <div className="adm-partner-gain"><h3>Su dinero ahora</h3><strong className={`num ${stat.caja < 0 ? 'is-negative' : ''}`}>{money(stat.caja)}</strong></div>
+              <p className="adm-muted">{stat.mercancia > 0 ? <>Además tiene {money(stat.mercancia)} en mercancía sin vender: en total serían {money(stat.caja + stat.mercancia)}.</> : 'No tiene mercancía sin vender.'}</p>
+              <details className="adm-box-more">
+                <summary>De dónde sale<ChevronDown size={16} aria-hidden="true" /></summary>
+                <Desglose total="Su dinero ahora" value={stat.caja} renglones={[
+                  { label: 'Lo que invirtió', value: stat.partner.capital },
+                  { label: 'Volvió al vender su mercancía', value: stat.recuperado },
+                  { label: 'Su parte de la ganancia', value: stat.parteSocio },
+                  { label: 'Compras con su dinero', value: stat.gastado, resta: true },
+                  { label: 'Lo que ya se le entregó', value: stat.pagado, resta: true },
+                ]} />
+              </details>
+            </section>
 
             <div className="adm-partner-actions">
+              <button type="button" className="btn btn-primary" onClick={() => openExpense({ type: 'socio', description: `Pago a ${stat.partner.name}`, amount: '', partnerId: String(stat.partner.id) })}><Wallet size={17} aria-hidden="true" />Registrar pago</button>
               <button type="button" className="btn btn-secondary" onClick={() => openPurchase(undefined, `socio:${stat.partner.id}`)}><ShoppingBag size={17} aria-hidden="true" />Comprar con su dinero</button>
-              <button type="button" className="btn btn-secondary" onClick={() => openExpense({ type: 'socio', description: `Pago a ${stat.partner.name}`, amount: '', partnerId: String(stat.partner.id) })}><Wallet size={17} aria-hidden="true" />Registrar pago</button>
-              <button type="button" className="btn btn-secondary" onClick={() => openPartner(stat.partner)}><Pencil size={17} aria-hidden="true" />Editar</button>
-              <button type="button" className="btn btn-danger-soft" disabled={busy} onClick={() => confirmRemovePartner(stat.partner)}><Trash2 size={17} aria-hidden="true" />Quitar socio</button>
             </div>
 
-            <Plegable title="Cómo se calculan estos números">
-              <div className="adm-explain">
-                <p>Su dinero ahora = lo que invirtió ({money(stat.partner.capital)}) − lo que se compró con eso ({money(stat.gastado)}) + lo que volvió al vender ({money(stat.recuperado)}) + su parte de la ganancia ({money(stat.parteSocio)}) − lo que ya se le entregó ({money(stat.pagado)}). Si todo se le devolviera hoy, serían {money(stat.caja + stat.mercancia)} contando la mercancía que queda.</p>
-                <p>«Le toca a {stat.partner.name}» es lo que todavía se le debe de su ganancia: baja cada vez que registras un pago. Si se le entrega más que su ganancia, lo demás sale de «Su dinero ahora».</p>
-                <p>«Te toca a ti» es la parte de socios que está sumada en tu «Puedes retirar». Si en Finanzas sacas más de lo tuyo, lo que falta se resta de aquí. El dinero de {stat.partner.name} («Su dinero ahora») no se toca.</p>
-              </div>
-            </Plegable>
+            <footer className="adm-partner-foot">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => openPartner(stat.partner)}><Pencil size={16} aria-hidden="true" />Editar</button>
+              <button type="button" className="btn btn-ghost btn-sm adm-danger-text" disabled={busy} onClick={() => confirmRemovePartner(stat.partner)}><Trash2 size={16} aria-hidden="true" />Quitar socio</button>
+            </footer>
           </article>
         ))}
       </div>
+
+      {activePartners.length > 0 && (
+        <Plegable title="Cómo funciona el dinero de los socios">
+          <div className="adm-rules">
+            <div><h3>Le toca a tu socio</h3><p>Es lo que todavía se le debe de su ganancia. Baja cada vez que registras un pago. Si se le entrega más que su ganancia, lo demás sale de «Su dinero ahora».</p></div>
+            <div><h3>Te toca a ti</h3><p>Es tu parte, y ya está sumada en tu «Puedes retirar». Si en Finanzas sacas más de lo tuyo, lo que falta se resta de aquí. El dinero de tu socio no se toca.</p></div>
+            <div><h3>Su dinero ahora</h3><p>Es lo que invirtió, menos lo que se compró con eso, más lo que volvió al vender, más su parte de la ganancia, menos lo que ya se le entregó.</p></div>
+          </div>
+        </Plegable>
+      )}
 
       {quitados.length > 0 && (
         <Plegable title={`Socios quitados (${quitados.length})`}>
@@ -67,9 +107,9 @@ export function Socios({ ctx }: { ctx: Ctx }) {
               <li className="adm-row adm-trash-row" key={stat.partner.id}>
                 <div className="adm-row-text">
                   <strong>{stat.partner.name}</strong>
-                  <span>Ganancia {money(stat.ganancia)} · le tocó {money(stat.parteSocio)} · se le entregó {money(stat.pagado)}{stat.sacado > 0 ? ` · sacaste de tu parte ${money(stat.sacado)}` : ''}</span>
+                  <span>Ganancia {money(stat.ganancia)}. Le tocó {money(stat.parteSocio)} y se le entregó {money(stat.pagado)}.{stat.sacado > 0 ? ` Sacaste ${money(stat.sacado)} de tu parte.` : ''}</span>
                 </div>
-                <strong className="adm-row-money num">{money(stat.caja)}</strong>
+                <span className="adm-row-end"><strong className="adm-row-money num">{money(stat.caja)}</strong><small className="adm-muted">Su dinero</small></span>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => openPartner(stat.partner)}><RotateCcw size={15} aria-hidden="true" />Volver a agregar</button>
               </li>
             ))}

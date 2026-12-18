@@ -1,16 +1,13 @@
-// Finanzas: los cinco números que importan (el que se puede retirar, primero
-// y más grande), cómo se reparte la ganancia y el detalle en secciones que se
-// abren. Los números salen de cuentas.ts; aquí solo se muestran.
-import { Check, Handshake, Layers, Plus, Receipt, ShoppingBag, ShoppingCart, Trash2 } from 'lucide-react'
+// Finanzas, contado como tres preguntas: cuánto puedes sacar, cuánto hay para
+// comprar mercancía y qué falta por convertirse en dinero. Debajo, de dónde
+// salió la ganancia y cómo se reparte, y al final las compras y los gastos.
+// Los números salen de cuentas.ts; aquí solo se muestran.
+import { Boxes, Check, ChevronDown, Clock, HandCoins, Layers, Plus, Receipt, RefreshCw, ShoppingBag, ShoppingCart, Store, Trash2 } from 'lucide-react'
 import type { Ctx } from './contexto'
 import { RepartoGanancia, VentasMensuales } from './graficas'
 import type { ParteReparto } from './graficas'
 import { dateFmt, fromPartner, money } from './modelo'
-import { Aviso, Buscador, Campo, Dato, Encabezado, LotRow, Plegable, Vacio, VerMas } from './piezas'
-
-function Cuenta({ label, value }: { label: string; value: number }) {
-  return <div className="adm-dl-row"><dt>{label}</dt><dd className="num">{money(value)}</dd></div>
-}
+import { Aviso, Buscador, Caja, Campo, Desglose, Encabezado, LotRow, Plegable, Vacio, VerMas } from './piezas'
 
 export function Finanzas({ ctx }: { ctx: Ctx }) {
   const {
@@ -25,7 +22,7 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
   const partes: ParteReparto[] = [
     { nombre: 'Para reinvertir', valor: reinversion, serie: 1, nota: `El ${reinvestPercent}% de la ganancia del negocio` },
     ...(gananciaSocios !== 0 ? [{ nombre: 'Para tus socios', valor: gananciaSocios - parteDuenaSocios, serie: 3 as const, nota: 'Su parte de lo que ganó su mercancía' }] : []),
-    { nombre: 'Para ti', valor: paraTi + gananciaPropia + parteDuenaSocios, serie: 2, nota: 'Va a «Puedes retirar»' },
+    { nombre: 'Para ti', valor: paraTi + gananciaPropia + parteDuenaSocios, serie: 2, nota: 'Va a «Puedes retirar», de donde se restan tus retiros' },
   ]
 
   return (
@@ -43,95 +40,119 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
         </Aviso>
       )}
 
-      <section className="adm-money" aria-label="Tu dinero ahora">
-        <div className="adm-money-hero on-ink">
-          <span className="adm-money-label">Puedes retirar</span>
+      <section className="adm-cash" aria-label="Lo que puedes sacar">
+        <div className="adm-cash-main on-ink">
+          <h2>Puedes retirar</h2>
           <strong className="adm-money-value num">{money(disponibleRetirar)}</strong>
-          <p>{sociosConParte.length > 0
-            ? <>Lo tuyo {money(loTuyo)} + parte de socios {money(parteSociosQueda)}. Al sacar, primero sale de lo tuyo.</>
-            : <>Tu {100 - reinvestPercent}% de la ganancia{gananciaPropia !== 0 ? ', más lo que ganaste con el dinero para reinvertir,' : ''} menos tus gastos personales.</>}</p>
+          <p>{disponibleRetirar > 0 ? 'Es tuyo: lo puedes sacar hoy sin tocar el dinero de comprar mercancía.' : 'Por ahora no hay dinero tuyo para sacar.'}</p>
+          <button type="button" className="btn btn-on-ink" disabled={disponibleRetirar <= 0} onClick={() => openExpense({ type: 'personal', description: '', amount: '', partnerId: '' })}><HandCoins size={18} aria-hidden="true" />Anotar un retiro</button>
         </div>
-        <Dato size="lg" label="Dinero del negocio" value={money(capitalDisponible)} note="Lo que hay para comprar mercancía" tone={capitalDisponible < 0 ? 'danger' : undefined} />
-        <Dato size="lg" label="Dinero para reinvertir" value={money(dineroReinvertir)} note={`Tu ${reinvestPercent}% de la ganancia, para comprar más mercancía`} tone={dineroReinvertir < 0 ? 'danger' : undefined} />
-        <Dato label="Ganancia" value={money(gananciaBruta)} note="De las ventas ya pagadas" />
-        <Dato label="Mercancía en existencia" value={money(inventoryValue)} note="Lo que costó lo que todavía no se ha vendido" />
+        <div className="adm-cash-detail">
+          {sociosConParte.length > 0 && (
+            <div className="adm-cash-two">
+              <p><span>Lo tuyo</span><b className="num">{money(loTuyo)}</b><small>Sale primero</small></p>
+              <p><span>Tu parte con socios</span><b className="num">{money(parteSociosQueda)}</b><small>Sale si lo tuyo no alcanza</small></p>
+            </div>
+          )}
+          <h3>De dónde sale</h3>
+          <Desglose total="Puedes retirar" value={disponibleRetirar} renglones={[
+            { label: `Tu ${100 - reinvestPercent}% de la ganancia del negocio`, value: paraTi },
+            ...(gananciaPropia !== 0 ? [{ label: 'Ganancia de tu dinero para reinvertir', value: gananciaPropia }] : []),
+            ...(partnerStats.length > 0 ? [{ label: 'Tu parte de la ganancia con socios', value: parteDuenaSocios }] : []),
+            { label: 'Tus retiros y gastos personales', value: gastosPersonales, resta: true },
+          ]} />
+        </div>
       </section>
 
-      <section className="adm-card adm-chart-card" aria-labelledby="adm-reparto">
-        <header className="adm-chart-head">
-          <div>
-            <h2 id="adm-reparto">Cómo se reparte la ganancia</h2>
-            <p className="adm-muted">Las partes suman la ganancia de las ventas ya pagadas</p>
-          </div>
-          <p className="adm-chart-total"><strong className="num">{money(gananciaBruta)}</strong><span>Ganancia</span></p>
-        </header>
-        <RepartoGanancia partes={partes} />
+      <section className="adm-block" aria-labelledby="adm-fin-comprar">
+        <h2 id="adm-fin-comprar" className="adm-h2">Dinero para comprar mercancía</h2>
+        <div className="adm-boxes">
+          <Caja icon={Store} tone="azul" label="Dinero del negocio" value={capitalDisponible}
+            aviso={capitalDisponible < 0 ? 'Está en negativo: de esta caja salió más de lo que entró. Revisa si el capital inicial, abajo en Configuración, está bien puesto.' : undefined}
+            desglose={<Desglose total="Dinero del negocio" value={capitalDisponible} renglones={[
+              { label: 'Capital inicial', value: capitalInicial },
+              { label: 'Volvió al vender esa mercancía', value: recuperadoCapital },
+              { label: 'Compras con este dinero', value: gastadoCapital, resta: true },
+              { label: 'Gastos del negocio', value: gastosNegocio, resta: true },
+            ]} />}>Con lo que empezaste y lo que va volviendo al vender.</Caja>
+          <Caja icon={RefreshCw} tone="azul" label="Dinero para reinvertir" value={dineroReinvertir}
+            desglose={<Desglose total="Dinero para reinvertir" value={dineroReinvertir} renglones={[
+              { label: `El ${reinvestPercent}% de la ganancia del negocio`, value: reinversion },
+              { label: 'Volvió al vender esa mercancía', value: recuperadoReinv },
+              { label: 'Compras con este dinero', value: gastadoReinv, resta: true },
+            ]} />}>El {reinvestPercent}% de la ganancia que guardas para comprar más. También es tuyo.</Caja>
+        </div>
       </section>
 
-      {porCobrar > 0 && (
-        <Aviso tone="warning">
-          Te deben {money(porCobrar)} de {porCobrarOrders.length} {porCobrarOrders.length === 1 ? 'pedido' : 'pedidos'} sin pagar. Cuando los marques «Pagado» se suman aquí.{' '}
-          <button type="button" className="adm-link" onClick={() => goTab('pedidos', { orders: 'sinpagar' })}>Ver los pedidos sin pagar</button>
-        </Aviso>
-      )}
+      <section className="adm-block" aria-labelledby="adm-fin-falta">
+        <h2 id="adm-fin-falta" className="adm-h2">Lo que todavía no es dinero en la mano</h2>
+        <div className="adm-boxes">
+          <Caja icon={Clock} tone="ambar" label="Te deben" value={porCobrar}>{porCobrar > 0
+            ? <>{porCobrarOrders.length === 1 ? 'Es 1 pedido' : `Son ${porCobrarOrders.length} pedidos`} sin pagar. Se suman arriba cuando los marques «Pagado». <button type="button" className="adm-link" onClick={() => goTab('pedidos', { orders: 'sinpagar' })}>Ver los pedidos sin pagar</button></>
+            : 'Nadie te debe: todos los pedidos están pagados.'}</Caja>
+          <Caja icon={Boxes} label="Mercancía en existencia" value={inventoryValue}>Lo que te costó lo que queda por vender. Vuelve a tus cajas cuando se venda.</Caja>
+        </div>
+      </section>
+
       {uncostedProducts.length > 0 && (
         <Aviso tone="danger">
           {uncostedProducts.length === 1 ? '1 producto tiene' : `${uncostedProducts.length} productos tienen`} unidades sin una compra registrada, así que su costo cuenta como RD$0 y la ganancia sale más alta de lo real: {uncostedProducts.slice(0, 5).map((product) => product.name).join(', ')}{uncostedProducts.length > 5 ? '…' : ''}. Para corregirlo, pon esas existencias en 0 en «Editar» y regístralas con «Reponer».{' '}
           <button type="button" className="adm-link" onClick={() => goTab('catalogo', { catalog: 'sincosto' })}>Ver cuáles son</button>
         </Aviso>
       )}
+
       {activePartners.length > 0 && (
-        <p className="adm-hint"><Handshake size={16} aria-hidden="true" /><span>Tienes {activePartners.length === 1 ? '1 socio' : `${activePartners.length} socios`}: sus cuentas están en <button type="button" className="adm-link" onClick={() => goTab('socios')}>Socios</button>.</span></p>
+        <section className="adm-card adm-list-card" aria-labelledby="adm-fin-socios">
+          <header className="adm-list-head">
+            <h2 id="adm-fin-socios">Dinero de tus socios</h2>
+            <button type="button" className="adm-link" onClick={() => goTab('socios')}>Ver sus cuentas</button>
+          </header>
+          <p className="adm-muted adm-list-note">No es tuyo ni del negocio: está aparte y no entra en las cajas de arriba.</p>
+          <ul className="adm-rows">
+            {activePartners.map((stat) => (
+              <li className="adm-row" key={stat.partner.id}>
+                <span className="adm-avatar" aria-hidden="true">{stat.partner.name.trim().charAt(0).toUpperCase()}</span>
+                <div className="adm-row-text"><strong>{stat.partner.name}</strong><span>{stat.leQueda > 0 ? `Le debes ${money(stat.leQueda)} de su ganancia` : 'No le debes ganancia'}</span></div>
+                <span className="adm-row-end"><strong className="adm-row-money num">{money(stat.caja)}</strong><small className="adm-muted">Su dinero ahora</small></span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
+
+      <section className="adm-card adm-chart-card" aria-labelledby="adm-reparto">
+        <header className="adm-chart-head">
+          <div>
+            <h2 id="adm-reparto">Tu ganancia y cómo se reparte</h2>
+            <p className="adm-muted">De todas las ventas ya pagadas</p>
+          </div>
+        </header>
+        <dl className="adm-equation">
+          <div><dt>Vendiste</dt><dd className="num">{money(ingresos)}</dd></div>
+          <div className="is-minus"><dt>Te costó</dt><dd className="num">{money(costoVentas)}</dd></div>
+          <div className="is-result"><dt>Ganaste</dt><dd className="num">{money(gananciaBruta)}</dd></div>
+        </dl>
+        <RepartoGanancia partes={partes} />
+        <details className="adm-box-more">
+          <summary>De qué mercancía salió la ganancia<ChevronDown size={16} aria-hidden="true" /></summary>
+          <Desglose total="Ganancia" value={gananciaBruta} renglones={[
+            { label: 'Comprada con el dinero del negocio', value: gananciaNegocio },
+            { label: 'Comprada con tu dinero para reinvertir', value: gananciaPropia },
+            ...(partnerStats.length > 0 ? [{ label: 'Comprada con el dinero de socios', value: gananciaSocios }] : []),
+          ]} />
+        </details>
+      </section>
 
       <VentasMensuales meses={ventasMensuales} />
 
-      <Plegable title="Ver todas las cuentas (cómo se calcula)">
-        <div className="adm-accounts">
-          <section>
-            <h3>Ventas</h3>
-            <dl className="adm-dl">
-              <Cuenta label="Vendido (pagado)" value={ingresos} />
-              <Cuenta label="Costo de lo vendido" value={costoVentas} />
-              <Cuenta label="Ganancia del negocio" value={gananciaNegocio} />
-              <Cuenta label="Ganancia de tu dinero para reinvertir" value={gananciaPropia} />
-              {partnerStats.length > 0 && <Cuenta label="Ganancia de la mercancía de socios" value={gananciaSocios} />}
-            </dl>
-          </section>
-          <section>
-            <h3>Dinero del negocio</h3>
-            <dl className="adm-dl">
-              <Cuenta label="Capital inicial" value={capitalInicial} />
-              <Cuenta label="Gastado en compras" value={gastadoCapital} />
-              <Cuenta label="Recuperado al vender" value={recuperadoCapital} />
-              <Cuenta label="Gastos del negocio" value={gastosNegocio} />
-            </dl>
-          </section>
-          <section>
-            <h3>Dinero para reinvertir</h3>
-            <dl className="adm-dl">
-              <Cuenta label={`Reinversión (${reinvestPercent}%)`} value={reinversion} />
-              <Cuenta label="Gastado en compras" value={gastadoReinv} />
-              <Cuenta label="Recuperado al vender" value={recuperadoReinv} />
-            </dl>
-          </section>
-          <section>
-            <h3>Lo tuyo</h3>
-            <dl className="adm-dl">
-              <Cuenta label={`Para ti (${100 - reinvestPercent}%)`} value={paraTi} />
-              <Cuenta label="Ganancia de tu dinero para reinvertir" value={gananciaPropia} />
-              {partnerStats.length > 0 && <Cuenta label="Tu parte de la ganancia de socios" value={parteDuenaSocios} />}
-              <Cuenta label="Gastos personales" value={gastosPersonales} />
-              {sacadoSocios > 0 && <Cuenta label="De tus retiros, salió de la parte de socios" value={sacadoSocios} />}
-            </dl>
-          </section>
-        </div>
-        <div className="adm-explain">
-          <p>Dinero del negocio = capital inicial − lo que compraste con él + lo que vuelve al vender esa mercancía − gastos del negocio.</p>
-          <p>Dinero para reinvertir = el {reinvestPercent}% de la ganancia del negocio − lo que compraste con él + lo que vuelve al vender esa mercancía. Ese dinero es tuyo: lo que ganes con la mercancía que compres con él es 100% tuyo y va directo a «Puedes retirar», sin repartirse.</p>
-          <p>Puedes retirar = el {100 - reinvestPercent}% de la ganancia del negocio + la ganancia de tu dinero para reinvertir + tu parte de lo que ganó la mercancía de tus socios − tus gastos personales. Solo cuentan los pedidos «Pagado» que no estén cancelados.</p>
-          <p>«Puedes retirar» es lo tuyo más la parte de socios («Te toca a ti» en Socios). Al sacar dinero, primero sale de lo tuyo; si no alcanza, lo que falta sale de la parte de socios y se resta en Socios. No es mitad y mitad. El dinero de tu socio no se toca. Si pides más de lo que hay en «Puedes retirar», no te deja y te dice cuánto falta.</p>
-          {partnerStats.length > 0 && <p>Mercancía de un socio: lo que costó vuelve a la caja de ese socio, y la ganancia se divide entre él y tú según su %. No pasa por el dinero del negocio ni por la reinversión.</p>}
+      <Plegable title="Las reglas de tu dinero, explicadas">
+        <div className="adm-rules">
+          <div><h3>Qué ventas cuentan</h3><p>Solo los pedidos «Pagado» que no estén cancelados.</p></div>
+          <div><h3>Dinero del negocio</h3><p>Es el capital inicial, menos lo que compraste con él, más lo que vuelve al vender esa mercancía, menos los gastos del negocio.</p></div>
+          <div><h3>Dinero para reinvertir</h3><p>Es el {reinvestPercent}% de la ganancia del negocio, menos lo que compraste con él, más lo que vuelve al vender esa mercancía. Lo que ganes con esa mercancía es 100% tuyo y va directo a «Puedes retirar», sin repartirse.</p></div>
+          <div><h3>Puedes retirar</h3><p>Es el {100 - reinvestPercent}% de la ganancia del negocio, más la ganancia de tu dinero para reinvertir, más tu parte de lo que ganó la mercancía de tus socios, menos tus gastos personales.</p></div>
+          <div><h3>Cuando sacas dinero</h3><p>Primero sale de lo tuyo. Si no alcanza, lo que falta sale de tu parte con socios («Te toca a ti» en Socios) y allí se resta. No es mitad y mitad. El dinero de tu socio no se toca. Si pides más de lo que hay, el panel no te deja y te dice cuánto falta.{sacadoSocios > 0 ? ` De tus retiros, ${money(sacadoSocios)} salieron de tu parte con socios.` : ''}</p></div>
+          {partnerStats.length > 0 && <div><h3>Mercancía de un socio</h3><p>Lo que costó vuelve a la caja de ese socio, y la ganancia se divide entre él y tú según su porcentaje. No pasa por el dinero del negocio ni por la reinversión.</p></div>}
         </div>
       </Plegable>
 
@@ -168,7 +189,7 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
                 <li className="adm-row adm-expense" key={expense.id}>
                   <div className="adm-row-text">
                     <strong>{expense.description}</strong>
-                    <span>{dateFmt(expense.createdAt)}{fromPartner(expense) > 0 ? ` · ${money(fromPartner(expense))} de la parte de socios${deCualSocio(partnerNames.get(expense.partnerId ?? 0) ?? 'un socio')}` : ''}</span>
+                    <span>{dateFmt(expense.createdAt)}{fromPartner(expense) > 0 ? `. ${money(fromPartner(expense))} salió de tu parte con socios${deCualSocio(partnerNames.get(expense.partnerId ?? 0) ?? 'un socio')}` : ''}</span>
                   </div>
                   <span className={`badge ${expense.type === 'negocio' ? 'badge-info' : expense.type === 'socio' ? 'badge-violet' : ''}`}>{expense.type === 'negocio' ? 'Negocio' : expense.type === 'socio' ? `Socio: ${partnerNames.get(expense.partnerId ?? 0) ?? 'sin nombre'}` : 'Personal'}</span>
                   <strong className="adm-row-money num">{money(expense.amount)}</strong>
