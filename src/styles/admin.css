@@ -643,6 +643,8 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px;
   background: var(--blanco); border: 1px solid var(--linea-fuerte); border-radius: var(--r-20); box-shadow: var(--sombra-2);
 }
+.adm-savebar { animation: adm-sube 220ms var(--suave); }
+@keyframes adm-sube { from { opacity: 0; transform: translateY(16px); } }
 .adm-savebar > span { min-width: 0; font-size: var(--t-14); color: var(--texto-3); }
 .adm-savebar > span.is-dirty { color: var(--alerta-tinta); font-weight: 650; }
 .adm-savebar .btn { flex: none; }

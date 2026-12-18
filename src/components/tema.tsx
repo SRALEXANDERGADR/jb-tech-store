@@ -7,7 +7,6 @@
 //     ANTES de que se pinte la página: por eso no hay destello al cargar.
 //   · Los colores de cada tema están en src/styles/base.css.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { flushSync } from 'react-dom'
 import { Monitor, Moon, Sun } from 'lucide-react'
 
 export type Tema = 'claro' | 'oscuro' | 'aparato'
@@ -38,10 +37,10 @@ function elegir(tema: Tema) {
   const antes = esOscuro(leer())
   guardado = tema
   try { localStorage.setItem(TEMA_KEY, tema) } catch { /* sin almacenamiento: vale hasta cerrar la página */ }
-  const aplicar = () => { pintar(); oyentes.forEach((avisar) => avisar()) }
+  oyentes.forEach((avisar) => avisar())
   const suave = typeof document.startViewTransition === 'function' && antes !== esOscuro(tema) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (suave) document.startViewTransition(() => flushSync(aplicar))
-  else aplicar()
+  if (suave) document.startViewTransition(pintar)
+  else pintar()
 }
 
 function suscribir(avisar: () => void) {

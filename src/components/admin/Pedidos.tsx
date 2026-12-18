@@ -22,13 +22,13 @@ export function Pedidos({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <Encabezado title="Pedidos" subtitle="Lo que vendas en persona o por WhatsApp también se registra aquí: se descuenta del inventario y se suma a Finanzas.">
+      <Encabezado title="Pedidos" subtitle="Anota también lo que vendas en persona o por WhatsApp.">
         <button type="button" className="btn btn-primary" onClick={() => openSale()}><ShoppingCart size={18} aria-hidden="true" />Registrar venta</button>
       </Encabezado>
 
       {porCobrar > 0 && (
         <Aviso tone="danger">
-          <strong>Te deben {money(porCobrar)}</strong> de {porCobrarOrders.length === 1 ? '1 pedido sin pagar' : `${porCobrarOrders.length} pedidos sin pagar`}. Están arriba, con borde rojo. Cuando lo cobres, cambia el pago de «Pendiente» a «Pagado».
+          <strong>Te deben {money(porCobrar)}</strong> de {porCobrarOrders.length === 1 ? '1 pedido sin pagar' : `${porCobrarOrders.length} pedidos sin pagar`}. Salen primero. Cuando cobres uno, márcalo «Pagado».
         </Aviso>
       )}
 

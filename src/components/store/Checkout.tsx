@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Check, Info, LoaderCircle, ShoppingCart, Trash2 } from 'lucide-react'
 import type { CartLine } from '@/lib/store'
@@ -58,25 +59,64 @@ export function CartPanel({ title, cart, cartCount, subtotal, maxForLine, catego
 }
 
 /** Datos del cliente y resumen del pedido. */
+/** Lo que el cliente ya escribió, por si vuelve al carrito a cambiar algo. */
+let borrador: SavedCustomer | null = null
+
+type Errores = { name?: string; phone?: string; email?: string; address?: string }
+function revisar(form: HTMLFormElement): Errores {
+  const data = new FormData(form)
+  const texto = (key: string) => String(data.get(key) || '').trim()
+  const digitos = texto('phone').replace(/\D/g, '')
+  return {
+    ...(texto('name') ? {} : { name: 'Escribe tu nombre para saber quién hace el pedido.' }),
+    ...(digitos.length >= 10 ? {} : { phone: digitos ? 'Faltan números: son 10 dígitos, por ejemplo 809 555 1234.' : 'Escribe tu teléfono para confirmar el pedido.' }),
+    ...((form.elements.namedItem('email') as HTMLInputElement | null)?.validity.valid === false ? { email: 'Revisa el correo: debe tener un @, como nombre@correo.com. También lo puedes dejar vacío.' } : {}),
+    ...(texto('address') ? {} : { address: 'Escribe la dirección donde quieres recibirlo.' }),
+  }
+}
+
 export function CheckoutForm({ title, cart, subtotal, savedCustomer, submitting, error, phoneError, categoryOf, onEdit, onSubmit, onClose }: {
   title: string; cart: CartLine[]; subtotal: number; savedCustomer: SavedCustomer | null
   submitting: boolean; error: string; phoneError: string; categoryOf: (productId: number) => string; onEdit: () => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void
 }) {
+  // Los errores salen en español debajo de cada campo (los del navegador
+  // dependen del idioma del teléfono y tapan el campo siguiente).
+  const [errores, setErrores] = useState<Errores>({})
+  const datos = borrador ?? savedCustomer
+  const alEnviar = (event: FormEvent<HTMLFormElement>) => {
+    const found = revisar(event.currentTarget)
+    setErrores(found)
+    const primero = (['name', 'phone', 'email', 'address'] as const).find((key) => found[key])
+    if (!primero) { onSubmit(event); return }
+    event.preventDefault()
+    event.currentTarget.querySelector<HTMLElement>(`#co-${primero}`)?.focus()
+  }
+  const alEscribir = (event: FormEvent<HTMLFormElement>) => {
+    const data = new FormData(event.currentTarget)
+    const texto = (key: string) => String(data.get(key) || '')
+    borrador = { name: texto('name'), phone: texto('phone'), email: texto('email'), address: texto('address') }
+    const key = (event.target as HTMLInputElement).name as keyof Errores
+    if (errores[key]) setErrores((current) => ({ ...current, [key]: undefined }))
+  }
+  const campo = (key: keyof Errores, hint?: string) => ({ 'aria-invalid': errores[key] ? true : undefined, 'aria-describedby': errores[key] ? `co-${key}-error` : hint })
+  const mensaje = (key: keyof Errores) => errores[key] && <p className="field-error" id={`co-${key}-error`} role="alert">{errores[key]}</p>
+  const errorTelefono = errores.phone ?? phoneError
   return (
     <>
       <LayerHead title={title} subtitle="Último paso: tus datos para coordinar la entrega" onClose={submitting ? undefined : onClose} />
       <div className="layer-body checkout">
-        <form id="checkout-form" className="checkout-form" onSubmit={onSubmit}>
+        <form id="checkout-form" className="checkout-form" noValidate onSubmit={alEnviar} onChange={alEscribir}>
           <div className="field">
             <label htmlFor="co-name">Nombre completo</label>
-            <input className="input" id="co-name" required name="name" autoComplete="name" maxLength={80} defaultValue={savedCustomer?.name ?? ''} />
+            <input className="input" id="co-name" required name="name" autoComplete="name" maxLength={80} defaultValue={datos?.name ?? ''} {...campo('name')} />
+            {mensaje('name')}
           </div>
           <div className="field">
             <label htmlFor="co-phone">Teléfono o WhatsApp</label>
-            <input className="input" id="co-phone" required name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="809 555 1234" defaultValue={savedCustomer?.phone ?? ''} aria-invalid={phoneError ? true : undefined} aria-describedby={phoneError ? 'co-phone-error' : 'co-phone-hint'} />
-            {phoneError
-              ? <p className="field-error" id="co-phone-error" role="alert">{phoneError}</p>
+            <input className="input" id="co-phone" required name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="809 555 1234" defaultValue={datos?.phone ?? ''} aria-invalid={errorTelefono ? true : undefined} aria-describedby={errorTelefono ? 'co-phone-error' : 'co-phone-hint'} />
+            {errorTelefono
+              ? <p className="field-error" id="co-phone-error" role="alert">{errorTelefono}</p>
               : <p className="field-hint" id="co-phone-hint">Te escribimos a este número para confirmar el pedido.</p>}
           </div>
           {/* Campo trampa invisible: las personas no lo ven ni lo llenan; los
@@ -84,11 +124,13 @@ export function CheckoutForm({ title, cart, subtotal, savedCustomer, submitting,
           <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
           <div className="field">
             <label htmlFor="co-email">Correo electrónico <span className="field-optional">(opcional)</span></label>
-            <input className="input" id="co-email" name="email" type="email" inputMode="email" autoComplete="email" spellCheck={false} defaultValue={savedCustomer?.email ?? ''} />
+            <input className="input" id="co-email" name="email" type="email" inputMode="email" autoComplete="email" spellCheck={false} defaultValue={datos?.email ?? ''} {...campo('email')} />
+            {mensaje('email')}
           </div>
           <div className="field">
             <label htmlFor="co-address">Dirección de entrega</label>
-            <textarea className="textarea" id="co-address" required name="address" autoComplete="street-address" maxLength={300} rows={3} placeholder="Sector, calle, número y una referencia" defaultValue={savedCustomer?.address ?? ''} />
+            <textarea className="textarea" id="co-address" required name="address" autoComplete="street-address" maxLength={300} rows={3} placeholder="Sector, calle, número y una referencia" defaultValue={datos?.address ?? ''} {...campo('address')} />
+            {mensaje('address')}
           </div>
         </form>
 
@@ -122,6 +164,7 @@ export function OrderConfirmation({ orderNumber, total, sharingImage, onWhatsApp
   orderNumber: string; total: number; sharingImage: boolean
   onWhatsApp: () => void; onShareImage: () => void; onOrders: () => void; onClose: () => void
 }) {
+  useEffect(() => { borrador = null }, [])
   return (
     <>
       <LayerHead title="Pedido recibido" onClose={onClose} />

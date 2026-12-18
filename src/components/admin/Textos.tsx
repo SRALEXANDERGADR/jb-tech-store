@@ -53,10 +53,11 @@ export function Textos({ ctx }: { ctx: Ctx }) {
         ))}
       </div>
 
-      <div className="adm-savebar" role="region" aria-label="Guardar los textos">
-        <span className={cambios ? 'is-dirty' : ''}>{cambios ? 'Tienes cambios sin guardar' : 'No hay cambios pendientes'}</span>
+      {/* Solo sale cuando hay algo que guardar, para no tapar los campos. */}
+      {(cambios || busy) && <div className="adm-savebar" role="region" aria-label="Guardar los textos">
+        <span className="is-dirty">Tienes cambios sin guardar</span>
         <button type="button" className="btn btn-primary" disabled={busy} onClick={handleSaveContent}><Check size={18} aria-hidden="true" />{busy ? 'Guardando…' : 'Guardar cambios'}</button>
-      </div>
+      </div>}
     </>
   )
 }
