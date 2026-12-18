@@ -391,7 +391,7 @@ a, summary { touch-action: manipulation; }
 
 /* Contador de cantidad. */
 .stepper {
-  display: inline-grid; grid-template-columns: 44px minmax(44px, 56px) 44px; align-items: center;
+  display: inline-grid; flex: none; grid-template-columns: 44px minmax(44px, 56px) 44px; align-items: center;
   border: 1px solid var(--linea-fuerte); border-radius: var(--r-14); background: var(--blanco); overflow: hidden;
 }
 .stepper button { height: 44px; display: grid; place-items: center; color: var(--texto); transition: background-color var(--t-estado) var(--suave); }

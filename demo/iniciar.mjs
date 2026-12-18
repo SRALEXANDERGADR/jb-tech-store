@@ -1,7 +1,9 @@
 // Arranca la prueba local: la base de datos de esta computadora y la tienda
-// en http://127.0.0.1:3100. Uso:  node demo/iniciar.mjs   (agrega --reiniciar
-// para borrar los datos de prueba y volver a crearlos).
-import { spawn } from 'node:child_process'
+// en http://127.0.0.1:3100. Uso:  node demo/iniciar.mjs
+//   --reiniciar    borra los datos de prueba y los vuelve a crear
+//   --desarrollo   recarga la página con cada cambio del código (más lenta). Sin
+//                  esto se compila primero y se ve igual que quedaría publicada.
+import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +25,13 @@ if (!existsSync(configuracion)) {
 }
 await iniciarBase({ reiniciar: process.argv.includes('--reiniciar') })
 
-const vite = spawn(process.execPath, [raiz + 'node_modules/vite/bin/vite.js', 'dev', '--config', 'demo/vite.config.ts'], { cwd: raiz, stdio: 'inherit' })
+const orden = (accion) => [raiz + 'node_modules/vite/bin/vite.js', accion, '--config', 'demo/vite.config.ts']
+const desarrollo = process.argv.includes('--desarrollo')
+if (!desarrollo) {
+  console.log('Compilando la tienda…')
+  const compila = spawnSync(process.execPath, [...orden('build'), '--logLevel', 'warn'], { cwd: raiz, stdio: 'inherit' })
+  if (compila.status !== 0) process.exit(compila.status ?? 1)
+}
+const vite = spawn(process.execPath, orden(desarrollo ? 'dev' : 'preview'), { cwd: raiz, stdio: 'inherit' })
 vite.on('exit', (codigo) => process.exit(codigo ?? 0))
 for (const señal of ['SIGINT', 'SIGTERM']) process.on(señal, () => { vite.kill(); process.exit(0) })

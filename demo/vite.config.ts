@@ -46,7 +46,8 @@ export default defineConfig({
       persistState: { path: ruta('./.datos/cloudflare') },
       viteEnvironment: { name: 'ssr' },
     }),
-    tanstackStart(),
+    // Sin la copia de estilos de desarrollo: cambiaba el orden y no se veía igual que publicada.
+    tanstackStart({ dev: { ssrStyles: { enabled: false } } }),
     viteReact(),
   ],
 })
