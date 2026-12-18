@@ -1,6 +1,6 @@
 // Datos inventados para la prueba local: productos, clientes, pedidos,
 // compras, gastos y socios. Ningún nombre, teléfono ni cantidad es real.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { foto } from './dibujos.mjs'
 
@@ -10,8 +10,24 @@ const DIA = 24 * 60 * 60 * 1000
 const AHORA = Date.now()
 const hace = (dias, hora = 15) => { const d = new Date(AHORA - dias * DIA); d.setHours(hora, (dias * 17) % 60, 0, 0); return d.toISOString() }
 
+// Fotos con fondo, sombra y proporciones como las que se toman con un teléfono
+// (hechas en 3D para esta prueba: no son productos reales). La clave es el
+// producto, o «producto|opción». Los demás productos usan un dibujo.
+const carpetaPrueba = fileURLToPath(new URL('./fotos-prueba/', import.meta.url))
+const CON_FOTO = {
+  iphone12: 'telefono-4x3.jpg', 'iphone12|Negro': 'telefono-4x3.jpg',
+  galaxya15: 'telefono-captura-9x20.jpg',
+  cover13: 'cover-vertical-9x16.jpg', 'cover13|Azul marino': 'cover-azul-3x4.jpg', 'cover13|Vino': 'cover-vertical-9x16.jpg',
+  buds: 'audifonos-1x1.jpg', budsgamer: 'audifonos-pequena.jpg',
+  cablec: 'cable-panoramica-5x2.jpg',
+  bocina: 'bocina-16x9.jpg', 'bocina|Rojo': 'bocina-16x9.jpg', 'bocina|Negro': 'bocina-oscura-3x4.jpg',
+  reloj: 'reloj-recorte.webp', 'reloj|Negro': 'reloj-recorte.webp', relojdep: 'reloj-alto-2x5.jpg',
+}
+
 let numeroFoto = 0
-function guardarFoto([tipo, color, opciones = {}]) {
+function guardarFoto([tipo, color, opciones = {}], clave) {
+  const archivo = CON_FOTO[clave]
+  if (archivo) { copyFileSync(carpetaPrueba + archivo, carpetaFotos + archivo); return `/demo-fotos/${archivo}` }
   numeroFoto += 1
   const nombre = `${String(numeroFoto).padStart(3, '0')}-${tipo}-${color}.svg`
   writeFileSync(carpetaFotos + nombre, foto(tipo, color, opciones))
@@ -160,13 +176,13 @@ export async function sembrar(db) {
   for (const p of PRODUCTOS) {
     orden += 1
     const opciones = p.o || []
-    const variantes = opciones.map(([nombre, fotoOpcion, unidades, precio]) => ({ option: nombre, image: fotoOpcion ? guardarFoto(fotoOpcion) : '', description: '', ...(precio ? { price: RD(precio) } : {}), ...(p.porOpcion ? { stock: unidades } : {}) }))
+    const variantes = opciones.map(([nombre, fotoOpcion, unidades, precio]) => ({ option: nombre, image: fotoOpcion ? guardarFoto(fotoOpcion, `${p.k}|${nombre}`) : '', description: '', ...(precio ? { price: RD(precio) } : {}), ...(p.porOpcion ? { stock: unidades } : {}) }))
     const quedan = p.agotar ? 0 : p.porOpcion ? opciones.reduce((s, o) => s + o[2], 0) : p.u ?? 0
     const [caja, socio] = (p.caja || 'capital').split(':')
     const creado = hace(70 - orden, 11)
     const id = await insertar('products', {
       name: p.n, category: p.c, description: p.d, options: opciones.map((o) => o[0]).join(', '), price: RD(p.p), original_price: RD(p.antes || 0),
-      stock: quedan, cost: RD(p.costo), image: p.sinFoto ? '' : guardarFoto(p.f), variant_images: j(variantes), option_stock: Boolean(p.porOpcion),
+      stock: quedan, cost: RD(p.costo), image: p.sinFoto ? '' : guardarFoto(p.f, p.k), variant_images: j(variantes), option_stock: Boolean(p.porOpcion),
       featured: Boolean(p.dest), is_new: Boolean(p.nuevo), best_seller: Boolean(p.mas), warranty: p.g || '', active: p.activo !== false,
       created_at: creado, deleted_at: p.borradoHace ? hace(p.borradoHace) : null,
     })

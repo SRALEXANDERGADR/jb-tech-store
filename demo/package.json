@@ -7,6 +7,7 @@
     "start": "node iniciar.mjs"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.3.14"
+    "@electric-sql/pglite": "^0.3.14",
+    "playwright-core": "^1.66.0"
   }
 }

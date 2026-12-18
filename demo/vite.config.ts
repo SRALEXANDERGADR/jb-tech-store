@@ -15,7 +15,7 @@ const servirFotos: Connect.NextHandleFunction = (peticion, respuesta, seguir) =>
   const nombre = decodeURIComponent((peticion.url || '').split('?')[0]).replace(/[^a-zA-Z0-9._-]/g, '')
   const archivo = ruta('./.datos/fotos/' + nombre)
   if (!nombre || !existsSync(archivo)) return seguir()
-  respuesta.setHeader('content-type', 'image/svg+xml')
+  respuesta.setHeader('content-type', archivo.endsWith('.jpg') ? 'image/jpeg' : archivo.endsWith('.webp') ? 'image/webp' : 'image/svg+xml')
   respuesta.setHeader('cache-control', 'public, max-age=3600')
   respuesta.end(readFileSync(archivo))
 }

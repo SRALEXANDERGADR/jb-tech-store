@@ -3,3 +3,4 @@ node_modules/
 capturas/
 # Configuración local con el acceso ficticio (se crea sola desde wrangler.ejemplo.jsonc).
 wrangler.jsonc
+resultados.txt
