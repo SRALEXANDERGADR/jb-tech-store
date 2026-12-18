@@ -130,8 +130,10 @@ Lo pidió Yeilin: "Maria capital 5,000, ventas 10,000: 5 son el capital y los ot
 - Si no puedes subir a GitHub, prepara el cambio como parche (`git diff`) y dale los comandos para aplicarlo en `~/jb-tech-store`.
 - Cuando termines algo importante, anótalo en este archivo para que la próxima sesión lo sepa sin leer el chat viejo.
 
-## Rediseño de la tienda y del panel (rama `rediseno/identidad-2027`, SIN publicar)
-Hecho en diciembre de 2026, solo en local. **No está en `main` ni en la tienda real.** Aprobar el diseño y publicar son dos permisos distintos: no hagas push, no lo unas a `main` ni lo despliegues hasta que el dueño lo autorice con sus palabras.
+## Rediseño de la tienda y del panel (publicado el 18 de diciembre de 2026)
+Hecho en la rama `rediseno/identidad-2027` y unido a `main` con la autorización del dueño. Los cambios siguientes necesitan su propia autorización para publicarse.
+
+**Para volver al diseño anterior:** la última versión de antes es el commit `4e92756`. El rediseño entró en un solo commit de unión, así que se deshace con `git revert -m 1 <ese commit>` y un push a `main`. La base de datos no cambió, así que no hay que tocar datos.
 
 Solo cambió la parte visual (frontend). No se tocó `src/lib/store.ts`, la base de datos, la sesión ni ninguna cuenta de Finanzas o Socios. En `src/lib/invoiceImage.ts` solo cambiaron los colores y la letra de la factura.
 
@@ -153,7 +155,7 @@ Solo cambió la parte visual (frontend). No se tocó `src/lib/store.ts`, la base
 - **Tercera ronda (18 de diciembre de 2026), correcciones de la revisión del dueño.**
   - **El crédito «GADR Net | gadrnet.com» es la insignia original de la marca del desarrollador y no se rediseña:** mismo texto, logo, colores, medidas y letra que en la tienda publicada, arriba del ©. Usa su propia letra (`public/fonts/inter-gadr.woff2`, Inter recortada a esas palabras; si cambia el texto hay que recortarla otra vez).
   - **Animaciones de entrada:** `src/components/store/aparecer.ts` anima productos, títulos y textos al llegar a la pantalla (atributo `data-espera` mientras esperan); lo que se ve al abrir se anima en `store.css`. Si agregas una sección nueva, añade su selector a `GRUPOS`. Con «reducir movimiento» no se anima nada.
-  - **Fotos no cuadradas:** `Foto` con `relleno` estira los bordes de la foto hasta llenar el cuadro, sin recortar el producto. Se usa en las tarjetas y en la galería de la ficha.
+  - **Fotos no cuadradas:** `Foto` con `relleno` estira los bordes de la foto hasta llenar el cuadro, sin recortar el producto. Las de fondo blanco o transparente no llevan relleno, porque ya se funden con el cuadro. Se usa en las tarjetas y en la galería de la ficha.
   - **Pruebas:** con la prueba local encendida, `node demo/probar.mjs` ejecuta todas y enseña el resultado de cada una (también en `demo/resultados.txt`). Se puede pedir un solo grupo: `tienda`, `detalles`, `atras`, `panel`, `teclado` o `app`. Usa Edge, Chrome o Brave ya instalado.
   - **Error 500 suelto al editar:** lo da el servidor con `--desarrollo` mientras se recarga («createStartHandler is not a function»). No pasa en la versión compilada.
 - **Ajustes finales (18 de diciembre de 2026).** La versión anterior a ellos quedó en la etiqueta local `rediseno-etapa-3`. Todo está en `src/lib/textosTienda.ts`.

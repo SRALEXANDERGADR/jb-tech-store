@@ -19,6 +19,29 @@ function estiloBorde(src: string, proporcion: number, lado: (typeof LADOS)[numbe
   }
 }
 
+/** ¿La foto tiene fondo blanco o transparente? Se mira su contorno en pequeño.
+ * Esas no necesitan relleno, porque su fondo ya se funde con el del cuadro; si
+ * el producto toca el borde, estirarlo dejaría una mancha. */
+function fondoClaro(img: HTMLImageElement) {
+  try {
+    const n = 24
+    const lienzo = document.createElement('canvas')
+    lienzo.width = lienzo.height = n
+    const ctx = lienzo.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return false
+    ctx.drawImage(img, 0, 0, n, n)
+    const { data } = ctx.getImageData(0, 0, n, n)
+    let contorno = 0, claros = 0
+    for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) {
+      if (x > 0 && x < n - 1 && y > 0 && y < n - 1) continue
+      const i = (y * n + x) * 4
+      contorno += 1
+      if (data[i + 3] < 25 || Math.min(data[i], data[i + 1], data[i + 2]) > 228) claros += 1
+    }
+    return claros / contorno > 0.5
+  } catch { return false } // foto de otro sitio: el navegador no deja mirarla
+}
+
 /** Foto de un producto. Si el producto no tiene foto, o la foto no carga, sale
  * un cuadro propio de la tienda con el icono de su categoría en lugar del
  * icono de imagen rota del navegador. */
@@ -41,7 +64,7 @@ export function Foto({ src, alt = '', category = '', size, eager = false, priori
     if (!relleno || !src || !img?.naturalWidth) return
     // Proporción de la foto comparada con la de su cuadro (1 = lo llena entero).
     const proporcion = (img.naturalWidth / img.naturalHeight) / (img.clientHeight ? img.clientWidth / img.clientHeight : 1)
-    setFondo(proporcion < 0.97 || proporcion > 1.03 ? { src, proporcion } : null)
+    setFondo((proporcion < 0.97 || proporcion > 1.03) && !fondoClaro(img) ? { src, proporcion } : null)
   }
   // La foto puede fallar antes de que la página tome el control: se revisa al montar.
   useEffect(() => { const img = ref.current; if (!src || !img?.complete) return; if (img.naturalWidth === 0) setRota(src); else medir() }, [src])

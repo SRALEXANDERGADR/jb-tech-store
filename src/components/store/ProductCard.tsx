@@ -92,7 +92,7 @@ export const ProductCard = memo(function ProductCard({ product, onAdd, onOpen, o
             {swatchOptions.length > 4 && <span className="pcard-more">+{swatchOptions.length - 4}</span>}
           </div>
         )}
-        {(textOnlyOptions || (compact && hasSwatches)) && <p className="pcard-hint">{options.length} opciones</p>}
+        {(textOnlyOptions || (compact && hasSwatches)) && <p className="pcard-hint">{options.length} {options.length === 1 ? 'opción' : 'opciones'}</p>}
         <div className="pcard-buy">
           <p className="price">
             {showFrom && <span className="price-from">Desde</span>}
