@@ -1,0 +1,12 @@
+{
+  "name": "jb-tech-store-demo",
+  "private": true,
+  "type": "module",
+  "description": "Entorno local de prueba con datos ficticios. No se conecta a nada real.",
+  "scripts": {
+    "start": "node iniciar.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.14"
+  }
+}
