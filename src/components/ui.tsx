@@ -59,6 +59,7 @@ export function Layer({ open, onClose, side = 'sheet', label, width, full = fals
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
   const [order, setOrder] = useState(0)
+  const layerRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -107,9 +108,25 @@ export function Layer({ open, onClose, side = 'sheet', label, width, full = fals
     }
   }, [open])
 
+  // Teclado del teléfono: la ventana se encoge hasta donde empieza el teclado
+  // (así el botón de abajo queda a la vista) y el campo que se está llenando
+  // se coloca entero en la parte libre.
+  useEffect(() => {
+    const vista = window.visualViewport
+    if (!open || !vista) return
+    const acomodar = () => {
+      const tapado = vista.scale > 1.05 ? 0 : Math.max(0, Math.round(window.innerHeight - vista.height - vista.offsetTop))
+      layerRef.current?.style.setProperty('--teclado', `${tapado > 80 ? tapado : 0}px`)
+      const campo = document.activeElement
+      if (campo instanceof HTMLElement && panelRef.current?.contains(campo) && campo.matches('input, textarea, select')) campo.scrollIntoView({ block: 'center' })
+    }
+    vista.addEventListener('resize', acomodar)
+    return () => vista.removeEventListener('resize', acomodar)
+  }, [open])
+
   if (!mounted || typeof document === 'undefined') return null
   return createPortal(
-    <div className={`layer layer-${side} ${full ? 'layer-full' : ''} ${className}`} data-state={visible ? 'open' : 'closed'} style={{ zIndex: 200 + order * 10, ...(width ? { ['--layer-width' as string]: `${width}px` } : {}) }}>
+    <div ref={layerRef} className={`layer layer-${side} ${full ? 'layer-full' : ''} ${className}`} data-state={visible ? 'open' : 'closed'} style={{ zIndex: 200 + order * 10, ...(width ? { ['--layer-width' as string]: `${width}px` } : {}) }}>
       <div className="layer-backdrop" onClick={() => { if (dismissible) onClose() }} />
       <div ref={panelRef} className="layer-panel" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>{children}</div>
     </div>,
