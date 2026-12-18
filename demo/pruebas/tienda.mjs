@@ -15,11 +15,11 @@ for (const [tam, opciones] of Object.entries({ movil: { viewport: { width: 390, 
   const total = async () => Number((await page.locator('.store .toolbar-count strong').innerText()).trim())
   const todos = await total()
 
-  // Menú con el acceso al panel, también en computadora
+  // Menú en los dos tamaños, con sus opciones y sin enlaces al panel: ahí solo se entra escribiendo /admin
   await page.locator('.hdr-menu').click(); await page.waitForTimeout(500)
-  const acceso = page.locator('.st-menu a[href="/admin"]')
-  if (tam === 'movil') await acceso.scrollIntoViewIfNeeded()
-  ok(`[${tam}] el menú abre y deja a la vista la entrada al panel`, await acceso.evaluate((e) => { const r = e.getBoundingClientRect(); return r.height >= 40 && r.top >= 0 && r.bottom <= innerHeight + 1 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }))
+  const opcionesMenu = (await page.locator('.st-menu li').allInnerTexts()).map((x) => x.trim())
+  ok(`[${tam}] el menú abre con todas sus opciones`, ['Teléfonos', 'Todo el catálogo', 'Ofertas', 'Mis pedidos', 'Cómo comprar', 'Preguntas frecuentes', 'Contacto', 'Políticas', 'Términos y condiciones', 'Compartir la tienda'].every((x) => opcionesMenu.includes(x)), `${opcionesMenu.length} opciones`)
+  ok(`[${tam}] la tienda no enseña ninguna entrada al panel`, await page.evaluate(() => !document.querySelector('a[href*="/admin"]') && !/panel administrativo/i.test(document.body.innerText)))
   await page.keyboard.press('Escape'); await page.waitForTimeout(500)
 
   // Categorías
