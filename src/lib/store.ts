@@ -130,32 +130,34 @@ function makeFolio(prefix: string) {
 // lote) se crean solas la primera vez que arranca el Worker, así que no
 // hace falta correr ninguna migración a mano en Neon. Si ya existen, solo
 // se hace una consulta rápida de lectura (una vez por instancia).
+//
+// Entre visitas solo se comparte el resultado («ya está lista»), nunca la
+// promesa: en Cloudflare, si la visita que la empezó se va antes de tiempo
+// (por ejemplo, mientras Neon despierta), esa promesa no termina nunca y
+// todas las visitas siguientes fallaban con «No pudimos cargar la tienda».
 // ───────────────────────────────────────────────────────────────────────
-let schemaReady: Promise<void> | null = null
-function ensureSchema(): Promise<void> {
-  if (!schemaReady) {
-    schemaReady = (async () => {
-      const result = await db.execute(sql`select
-        (select count(*) from information_schema.columns where table_schema = current_schema() and ((table_name = 'products' and column_name = 'option_stock') or (table_name = 'purchases' and column_name in ('option', 'fund', 'partner_id')) or (table_name = 'expenses' and column_name in ('partner_id', 'partner_amount')) or (table_name = 'orders' and column_name = 'access_token') or (table_name = 'products' and column_name = 'warranty')))
-        + (select count(*) from information_schema.tables where table_schema = current_schema() and table_name in ('push_subscriptions', 'partners')) as n`)
-      const rows = ((result as unknown as { rows?: Array<{ n: number | string }> }).rows ?? (result as unknown as Array<{ n: number | string }>)) || []
-      if (Number(rows[0]?.n ?? 0) >= 10) return
-      await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "option_stock" boolean NOT NULL DEFAULT false`)
-      await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "option" text NOT NULL DEFAULT ''`)
-      await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "fund" text NOT NULL DEFAULT 'capital'`)
-      await db.execute(sql`CREATE TABLE IF NOT EXISTS "push_subscriptions" ("id" serial PRIMARY KEY, "endpoint" text NOT NULL UNIQUE, "p256dh" text NOT NULL, "auth" text NOT NULL, "label" text NOT NULL DEFAULT '', "created_at" timestamp NOT NULL DEFAULT now())`)
-      await db.execute(sql`CREATE TABLE IF NOT EXISTS "partners" ("id" serial PRIMARY KEY, "name" text NOT NULL, "capital" integer NOT NULL DEFAULT 0, "percent" integer NOT NULL DEFAULT 50, "notes" text NOT NULL DEFAULT '', "active" boolean NOT NULL DEFAULT true, "created_at" timestamp NOT NULL DEFAULT now())`)
-      await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "partner_id" integer`)
-      await db.execute(sql`ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "partner_id" integer`)
-      await db.execute(sql`ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "access_token" text NOT NULL DEFAULT ''`)
-      await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "warranty" text NOT NULL DEFAULT ''`)
-      await db.execute(sql`ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "partner_amount" integer NOT NULL DEFAULT 0`)
-    })().catch((error) => {
-      schemaReady = null // se reintenta en la próxima petición
-      throw error
-    })
+let schemaReady = false
+async function ensureSchema(): Promise<void> {
+  if (schemaReady) return
+  const result = await db.execute(sql`select
+    (select count(*) from information_schema.columns where table_schema = current_schema() and ((table_name = 'products' and column_name = 'option_stock') or (table_name = 'purchases' and column_name in ('option', 'fund', 'partner_id')) or (table_name = 'expenses' and column_name in ('partner_id', 'partner_amount')) or (table_name = 'orders' and column_name = 'access_token') or (table_name = 'products' and column_name = 'warranty')))
+    + (select count(*) from information_schema.tables where table_schema = current_schema() and table_name in ('push_subscriptions', 'partners')) as n`)
+  const rows = ((result as unknown as { rows?: Array<{ n: number | string }> }).rows ?? (result as unknown as Array<{ n: number | string }>)) || []
+  if (Number(rows[0]?.n ?? 0) >= 10) {
+    schemaReady = true
+    return
   }
-  return schemaReady
+  await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "option_stock" boolean NOT NULL DEFAULT false`)
+  await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "option" text NOT NULL DEFAULT ''`)
+  await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "fund" text NOT NULL DEFAULT 'capital'`)
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS "push_subscriptions" ("id" serial PRIMARY KEY, "endpoint" text NOT NULL UNIQUE, "p256dh" text NOT NULL, "auth" text NOT NULL, "label" text NOT NULL DEFAULT '', "created_at" timestamp NOT NULL DEFAULT now())`)
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS "partners" ("id" serial PRIMARY KEY, "name" text NOT NULL, "capital" integer NOT NULL DEFAULT 0, "percent" integer NOT NULL DEFAULT 50, "notes" text NOT NULL DEFAULT '', "active" boolean NOT NULL DEFAULT true, "created_at" timestamp NOT NULL DEFAULT now())`)
+  await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "partner_id" integer`)
+  await db.execute(sql`ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "partner_id" integer`)
+  await db.execute(sql`ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "access_token" text NOT NULL DEFAULT ''`)
+  await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "warranty" text NOT NULL DEFAULT ''`)
+  await db.execute(sql`ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "partner_amount" integer NOT NULL DEFAULT 0`)
+  schemaReady = true
 }
 
 // Mantenimiento (textos por defecto + limpieza de papelera): antes se
