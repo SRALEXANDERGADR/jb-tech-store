@@ -135,3 +135,38 @@ export function normalizeVariants(product: ProductLike): ProductVariant[] {
 export function lineName(productName: string, option: string | null | undefined): string {
   return option ? `${productName}${OPTION_SEPARATOR}${option}` : productName
 }
+
+// ─── Fotos del producto y de sus opciones ───
+export type GalleryItem = { image: string; option: string | null }
+type ConFotos = { image: string; variantImages?: ProductVariant[] | null }
+
+/** Fotos que se pueden deslizar (como en Temu): primero la foto general del
+ * producto y después la propia de cada opción, en el mismo orden y sin repetir.
+ * Si la foto general es la de una opción (el cover «Mostaza»), queda a su nombre:
+ * antes salía sin dueño y escoger esa opción no movía la foto. */
+export function buildGallery(product: ConFotos, options: string[]): GalleryItem[] {
+  const fotoDe = (option: string) => (product.variantImages || []).find((entry) => entry.option === option)?.image || ''
+  const items: GalleryItem[] = []
+  const seen = new Set<string>()
+  if (product.image) { items.push({ image: product.image, option: options.find((option) => fotoDe(option) === product.image) ?? null }); seen.add(product.image) }
+  for (const option of options) {
+    const image = fotoDe(option)
+    if (image && !seen.has(image)) { items.push({ image, option }); seen.add(image) }
+  }
+  if (!items.length) items.push({ image: product.image, option: null })
+  return items
+}
+
+/** Qué foto toca al escoger una opción: la suya (aunque la comparta con otra) o,
+ * si no tiene, la general del producto. -1 si no hay ninguna que enseñar. */
+export function galleryIndexFor(product: ConFotos, gallery: GalleryItem[], option: string) {
+  const image = (product.variantImages || []).find((entry) => entry.option === option)?.image || product.image
+  return image ? gallery.findIndex((item) => item.image === image) : -1
+}
+
+/** La foto con que se abre: la pedida, salvo que sea de otra opción que no es la elegida. */
+export function firstGalleryIndex(product: ConFotos, gallery: GalleryItem[], option: string, wanted = 0) {
+  const index = Math.min(Math.max(0, wanted), gallery.length - 1)
+  const owner = gallery[index]?.option
+  return owner && option && owner !== option ? Math.max(0, galleryIndexFor(product, gallery, option)) : index
+}

@@ -27,7 +27,7 @@ function EstadoFacebook({ value }: { value: string }) {
 }
 
 export function Textos({ ctx }: { ctx: Ctx }) {
-  const { data, contentDraft, setContentDraft, browserVoices, busy, handleSaveContent } = ctx
+  const { data, contentDraft, setContentDraft, busy, handleSaveContent } = ctx
   const cambios = CONTENT_GROUPS.some((group) => group.fields.some((field) => (contentDraft[field.key] ?? '') !== (data.content[field.key] ?? '')))
   const set = (key: string, value: string) => setContentDraft((current) => ({ ...current, [key]: value }))
   const irA = (id: string) => {
@@ -62,17 +62,6 @@ export function Textos({ ctx }: { ctx: Ctx }) {
               {field.key === 'facebook' && <EstadoFacebook value={contentDraft.facebook ?? ''} />}
               </Fragment>
             ))}
-            {group.id === 'marca' && contentDraft.welcomeVoiceMode === 'texto' && (
-              <Aviso tone="neutral">
-                {browserVoices === null
-                  ? 'Buscando voces en español en este navegador…'
-                  : browserVoices.length === 0
-                  ? 'Este navegador (el tuyo, ahora mismo) no tiene ninguna voz en español instalada.'
-                  : browserVoices.length === 1
-                  ? `Este navegador solo tiene una voz en español instalada: ${browserVoices[0]}. Por eso «Mujer» y «Hombre» apenas cambian el tono, no la voz. Para que suene distinto de verdad hay que instalar más voces en el teléfono (Ajustes, Voz a texto) o usar «Voz por audio» con un archivo mp3.`
-                  : `Voces en español que este navegador tiene disponibles: ${browserVoices.join(', ')}.`}
-              </Aviso>
-            )}
           </section>
         ))}
       </div>

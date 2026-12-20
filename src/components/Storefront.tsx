@@ -21,7 +21,7 @@ import { Rail } from './store/Rail'
 import { SearchPanel } from './store/Search'
 import {
   CUSTOMER_KEY, buildWhatsAppText, categoryIcon, defaultOption, discountPercent, loadHtml2Canvas, matchesQuery, newOrderToken, normalizeText, parseOptions, readCustomer, readMyOrders,
-  rememberOrder, shareProduct, instagramUrl, useWelcomeAudio, useWelcomeVoice,
+  rememberOrder, shareProduct, instagramUrl,
 } from './store/shared'
 import type { MyOrder, Product, SavedCustomer, StoreData } from './store/shared'
 import { PAGE_SIZE, useVista } from './store/vista'
@@ -70,13 +70,8 @@ function StorefrontView({ data, initialProductId }: Props) {
   const confirm = useConfirm()
   useAparecer()
 
-  const welcomeMode = copy.welcomeVoiceMode || 'desactivado'
-  const welcomeAudioUrl = copy.welcomeVoiceGender === 'hombre' ? (copy.welcomeAudioUrlHombre || '') : (copy.welcomeAudioUrl || '')
   // Métodos de pago: se editan en el panel (Textos → Contacto y redes).
   const paymentMethods = [...new Set(String(copy.paymentMethods ?? 'Efectivo, Transferencia, Tarjeta').split(/[,\n]+/).map((item) => item.trim()).filter(Boolean))].slice(0, 12)
-  const welcomeVoiceGenderTexto = copy.welcomeVoiceGenderTexto === 'mujer' ? 'mujer' : 'hombre'
-  useWelcomeVoice(welcomeMode === 'texto' ? (copy.welcomeVoiceText || '') : '', welcomeVoiceGenderTexto)
-  useWelcomeAudio(welcomeMode === 'audio' ? welcomeAudioUrl : '')
 
   const hasDeals = useMemo(() => products.some((product) => product.originalPrice > product.price), [products])
   const [menuOpen, setMenuOpen] = useState(false)

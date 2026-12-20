@@ -284,14 +284,6 @@ export const CONTENT_GROUPS: Array<{ id: string; title: string; fields: ContentF
   { id: 'marca', title: 'Marca', fields: [
     { key: 'brandName', label: 'Nombre de la marca' },
     { key: 'brandTagline', label: 'Eslogan' },
-    { key: 'welcomeVoiceMode', label: 'Bienvenida al entrar a la tienda', type: 'select', options: [{ value: 'audio', label: 'Voz por audio' }, { value: 'texto', label: 'Voz por texto' }, { value: 'desactivado', label: 'Desactivado' }] },
-    // Solo si arriba está en "Voz por audio": se reproduce un archivo mp3 real.
-    { key: 'welcomeVoiceGender', label: 'Voz del audio', type: 'select', options: [{ value: 'mujer', label: 'Mujer' }, { value: 'hombre', label: 'Hombre' }], showIf: (d) => (d.welcomeVoiceMode || 'audio') === 'audio' },
-    { key: 'welcomeAudioUrl', label: 'Archivo de audio con voz de mujer', showIf: (d) => (d.welcomeVoiceMode || 'audio') === 'audio' },
-    { key: 'welcomeAudioUrlHombre', label: 'Archivo de audio con voz de hombre', showIf: (d) => (d.welcomeVoiceMode || 'audio') === 'audio' },
-    // Solo si arriba está en "Voz por texto": lo lee el navegador (sin mp3).
-    { key: 'welcomeVoiceGenderTexto', label: 'Voz del texto', type: 'select', options: [{ value: 'mujer', label: 'Mujer' }, { value: 'hombre', label: 'Hombre' }], showIf: (d) => d.welcomeVoiceMode === 'texto' },
-    { key: 'welcomeVoiceText', label: 'Mensaje de bienvenida por voz', hint: 'Escribe «...» donde quieras una pausa.', showIf: (d) => d.welcomeVoiceMode === 'texto' },
   ] },
   { id: 'portada', title: 'Portada', fields: [
     { key: 'eyebrow', label: 'Texto pequeño sobre el título' },

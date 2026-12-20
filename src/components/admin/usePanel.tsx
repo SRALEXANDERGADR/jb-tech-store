@@ -45,7 +45,6 @@ export function usePanel() {
   const [editingPartner, setEditingPartner] = useState<PartnerDraft | null>(null)
   const [editingOrder, setEditingOrder] = useState<OrderDraft | null>(null)
   const [financeSettings, setFinanceSettings] = useState({ capitalInicial: '0', reinvestPercent: '70' })
-  const [browserVoices, setBrowserVoices] = useState<string[] | null>(null)
   const [purchaseQuery, setPurchaseQuery] = useState('')
   const [purchaseLimit, setPurchaseLimit] = useState(15)
   const [expenseLimit, setExpenseLimit] = useState(15)
@@ -124,23 +123,6 @@ export function usePanel() {
     }
     setPendingRestock(null)
   }, [pendingRestock, data])
-
-  // Muestra qué voces en español expone de verdad el navegador donde se
-  // abre este panel (no las del visitante). Sirve para entender por qué
-  // "Mujer/Hombre" a veces suena igual: muchos Android/Chrome solo traen
-  // UNA voz en español instalada, así que no hay entre qué elegir todavía.
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
-    const readVoices = () => {
-      const names = window.speechSynthesis.getVoices()
-        .filter((voice) => voice.lang.toLowerCase().startsWith('es'))
-        .map((voice) => `${voice.name} (${voice.lang})`)
-      setBrowserVoices(names)
-    }
-    readVoices()
-    window.speechSynthesis.addEventListener('voiceschanged', readVoices)
-    return () => window.speechSynthesis.removeEventListener('voiceschanged', readVoices)
-  }, [])
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -634,7 +616,7 @@ export function usePanel() {
     authenticated, password, setPassword, data, tab, query, setQuery, error, setError, busy, uploading, uploadingVariant,
     editing, setEditing, editingCustomer, setEditingCustomer, contentDraft, setContentDraft, editingPurchase, setEditingPurchase,
     editingExpense, setEditingExpense, editingPartner, setEditingPartner, editingOrder, setEditingOrder, financeSettings, setFinanceSettings,
-    browserVoices, purchaseQuery, setPurchaseQuery, purchaseLimit, setPurchaseLimit, expenseLimit, setExpenseLimit, financeView, setFinanceView,
+    purchaseQuery, setPurchaseQuery, purchaseLimit, setPurchaseLimit, expenseLimit, setExpenseLimit, financeView, setFinanceView,
     catalogFilter, setCatalogFilter, catalogCategory, setCatalogCategory, orderFilter, setOrderFilter,
     productLimit, setProductLimit, orderLimit, setOrderLimit, customerLimit, setCustomerLimit,
     saleDraft, setSaleDraft, lotsProductId, setLotsProductId, splitDraft, setSplitDraft, notice, setNotice,

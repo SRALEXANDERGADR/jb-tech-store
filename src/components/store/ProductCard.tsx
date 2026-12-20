@@ -5,7 +5,7 @@ import { optionPrice, optionStock, priceRange, tracksOptionStock, variantFor } f
 import { money } from '../ui'
 import { Foto } from './Foto'
 import { Gallery } from './Gallery'
-import { buildGallery, defaultOption, discountPercent, galleryIndexFor, parseOptions } from './shared'
+import { buildGallery, defaultOption, discountPercent, firstGalleryIndex, galleryIndexFor, parseOptions } from './shared'
 import type { Product } from './shared'
 
 export type AddHandler = (product: Product, option: string | undefined, quantity: number) => boolean
@@ -21,7 +21,7 @@ export const ProductCard = memo(function ProductCard({ product, onAdd, onOpen, o
   const gallery = useMemo(() => buildGallery(product, options), [product, options])
   const [selected, setSelected] = useState(() => defaultOption(product))
   const [picked, setPicked] = useState(false)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() => firstGalleryIndex(product, gallery, selected))
   const [added, setAdded] = useState(false)
   const range = priceRange(product)
   // Si las opciones no valen todas igual, se muestra "Desde RD$…" hasta que
@@ -46,7 +46,7 @@ export const ProductCard = memo(function ProductCard({ product, onAdd, onOpen, o
   const pickOption = (option: string) => {
     setSelected(option)
     setPicked(true)
-    const galleryIndex = galleryIndexFor(gallery, option)
+    const galleryIndex = galleryIndexFor(product, gallery, option)
     if (galleryIndex >= 0) setIndex(galleryIndex)
   }
   const open = () => onOpen(product, selected, index)
