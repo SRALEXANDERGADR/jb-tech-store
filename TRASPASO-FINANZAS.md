@@ -33,6 +33,8 @@ El resto de la revisión fue solo lectura del código.
 6. **Dato privado a la vista.** `reinvestFrozen` y `reinvestFrozenProfit` faltan en `PRIVATE_CONTENT_KEYS` (`lib/store.ts`), así que `getStorefront` los mandaría a la tienda pública tras el primer cambio de %.
 7. **Textos que dejarían de ser exactos.** Finanzas dice «El X% de la ganancia» aunque haya tramos con distinto %. Socios mostraría como «Ya se le entregó» lo que pasó a capital.
 
+Además, por confirmar con Ale: «Completar con» ofrece negocio, reinversión y socios, pero no «Puedes retirar», que el dueño mencionó en su primer mensaje.
+
 ## Qué falta probar
 - Guardar compras con dos y tres cajas, con y sin opciones, y revisar los lotes creados.
 - FIFO y que, al vender, el costo vuelva a cada caja.
