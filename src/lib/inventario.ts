@@ -348,6 +348,10 @@ export type Step<T> = {
   /** Producto que se va a editar a mano (como se leyó): sus cantidades. */
   product?: ProductRow
   writes?: Write[]
+  /** Consultas que reservan algo más antes de comprobar (ver cajas.ts). */
+  locks?: Write[]
+  /** Otras condiciones que tienen que seguir cumpliéndose al guardar. */
+  checks?: SQL[]
   /** Respuesta final. Recibe lo que devolvió la última escritura. */
   done: (saved: unknown) => T
 }
@@ -383,8 +387,8 @@ function sameStock(row: ProductRow, byOption: boolean): SQL {
 
 function batchFor(step: Step<unknown>): Write[] {
   const { inventory, order, product } = step
-  const locks: Write[] = []
-  const checks: SQL[] = []
+  const locks: Write[] = [...(step.locks ?? [])]
+  const checks: SQL[] = [...(step.checks ?? [])]
   const changes: Write[] = []
   if (order) {
     locks.push(db.select({ id: orders.id }).from(orders).where(eq(orders.id, order.id)).for('update'))

@@ -5,16 +5,19 @@ import { CATEGORIES } from '@/lib/store'
 import { normalizeVariants, optionPrice, optionStock, parseOptions, tracksOptionStock } from '@/lib/variants'
 import type { ProductVariant } from '@/lib/variants'
 import { warrantyLabel } from '@/lib/invoiceImage'
+import { cajaDelLote, fromPartner } from '@/lib/dinero'
+import type { LineaCompra } from '@/lib/dinero'
 import { money } from '@/components/ui'
+import { newOrderToken } from '@/components/store/shared'
 
-export { money }
+export { fromPartner, money }
 
 export const dateFmt = (value: string) => new Intl.DateTimeFormat('es-DO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 export const shortDate = (value: string) => new Intl.DateTimeFormat('es-DO', { day: '2-digit', month: 'short' }).format(new Date(value))
 
 export type Product = { id: number; name: string; category: string; description: string; options: string; price: number; originalPrice: number; stock: number; cost: number; image: string; variantImages: ProductVariant[]; optionStock: boolean; featured: boolean; isNew: boolean; bestSeller: boolean; active: boolean; warranty: string; createdAt: string; deletedAt: string | null }
 export type OrderItem = { id: number; name: string; price: number; quantity: number; cost: number; option?: string; warranty?: string; reinvCost?: number; reinvQty?: number; partnerShares?: Array<{ partnerId: number; qty: number; cost: number }> }
-export type Order = { id: number; orderNumber: string; customerName: string; email: string; phone: string; address: string; items: OrderItem[]; discount: number; total: number; status: string; paymentStatus: string; notes: string; createdAt: string; deletedAt: string | null }
+export type Order = { id: number; orderNumber: string; customerName: string; email: string; phone: string; address: string; items: OrderItem[]; discount: number; total: number; status: string; paymentStatus: string; reinvestPercent?: number | null; notes: string; createdAt: string; deletedAt: string | null }
 export type Customer = { id: number; name: string; email: string; phone: string; address: string; notes: string; createdAt: string; deletedAt: string | null }
 export type ImageTrashRow = { id: number; path: string; url: string; reason: string; deletedAt: string }
 export type Fund = 'capital' | 'reinversion' | 'socio'
@@ -22,7 +25,7 @@ export type Fund = 'capital' | 'reinversion' | 'socio'
 export type FundChoice = string
 export type Purchase = { id: number; productId: number; productName: string; option: string; fund: Fund; partnerId: number | null; quantity: number; unitCost: number; totalCost: number; remainingQuantity: number; notes: string; createdAt: string }
 export type ExpenseType = 'negocio' | 'personal' | 'socio'
-export type Expense = { id: number; type: ExpenseType; description: string; amount: number; partnerId: number | null; partnerAmount?: number; createdAt: string }
+export type Expense = { id: number; type: ExpenseType; description: string; amount: number; partnerId: number | null; partnerAmount?: number; /** Ganancia de un socio que pasó a su capital: no se le entregó dinero. */ toCapital?: boolean; createdAt: string }
 export type Partner = { id: number; name: string; capital: number; percent: number; notes: string; active: boolean; createdAt: string }
 export type AdminData = { products: Product[]; orders: Order[]; customers: Customer[]; content: Record<string, string>; purchases: Purchase[]; expenses: Expense[]; partners: Partner[]; trash: { products: Product[]; orders: Order[]; customers: Customer[]; images: ImageTrashRow[] } }
 
@@ -34,7 +37,7 @@ export type ProductDraft = { id?: number; seen?: { stock: number; optionStock: b
 export type CustomerDraft = { id?: number; name: string; email: string; phone: string; address: string; notes: string }
 export type OrderDraft = { id: number; customerName: string; email: string; phone: string; address: string; notes: string; items: OrderItem[]; discount: number }
 export type PurchaseLine = { option: string; quantity: string; unitCost: string }
-export type PurchaseDraft = { productId: string; notes: string; lines: PurchaseLine[]; sameCost: string; fund: FundChoice; extraFunds: FundChoice[]; computedAllocations?: FundAllocation[] }
+export type PurchaseDraft = { productId: string; notes: string; lines: PurchaseLine[]; sameCost: string; fund: FundChoice; /** Otras cajas que completan lo que a `fund` no le alcanza. */ extraFunds: FundChoice[]; /** Clave del envío: repetirlo no registra la compra dos veces. */ token: string }
 /** `partnerId`: a qué socio se le paga, o (en un retiro) de qué socio sale lo
  * que no alcance en «Puedes retirar». */
 export type ExpenseDraft = { type: ExpenseType; description: string; amount: string; partnerId: string }
@@ -107,7 +110,15 @@ export function purchaseDraftFor(product?: Product): PurchaseDraft {
   const lines = product && tracksOptionStock(product)
     ? parseOptions(product.options).map((option) => ({ option, quantity: '', unitCost: '' }))
     : [{ option: '', quantity: '1', unitCost: '' }]
-  return { productId: product ? String(product.id) : '', notes: '', lines, sameCost: '', fund: 'capital', extraFunds: [] }
+  return { productId: product ? String(product.id) : '', notes: '', lines, sameCost: '', fund: 'capital', extraFunds: [], token: newOrderToken() }
+}
+
+/** Lo que se está comprando, ya en centavos (sin las líneas vacías). Donde no
+ * se puso costo se usa el «costo igual para todas». */
+export function linesOfPurchase(draft: PurchaseDraft): LineaCompra[] {
+  return draft.lines
+    .map((line) => ({ option: line.option, quantity: Math.round(Number(line.quantity || 0)), unitCost: cents(line.unitCost !== '' ? line.unitCost : draft.sameCost) }))
+    .filter((line) => line.quantity > 0 && line.unitCost >= 0)
 }
 
 export const FUND_LABEL: Record<'capital' | 'reinversion', string> = { capital: 'Dinero del negocio', reinversion: 'Dinero para reinvertir' }
@@ -128,19 +139,8 @@ export function emptyExpenseDraft(): ExpenseDraft {
  * `short` > 0 = pide más de lo que hay en «Puedes retirar»: no se deja guardar. */
 export type ExpenseSplit = { own: number; fromPartner: number; short: number; total: number; partnerId: number; partnerName: string; partnerLeft: number; blocked: string }
 
-/** Parte de un retiro personal que salió de tu parte con un socio («Te toca a
- * ti»), porque lo tuyo no alcanzaba. 0 en cualquier otro gasto. */
-export function fromPartner(expense: Expense) {
-  if (expense.type !== 'personal' || !expense.partnerId) return 0
-  return Math.min(expense.amount, Math.max(0, expense.partnerAmount ?? 0))
-}
-
 /** Caja de un lote: 'capital', 'reinversion' o 'socio:<id>'. */
-export function lotFund(lot: Pick<Purchase, 'fund' | 'partnerId'>): FundChoice {
-  if (lot.fund === 'reinversion') return 'reinversion'
-  if (lot.fund === 'socio' && lot.partnerId) return `socio:${lot.partnerId}`
-  return 'capital'
-}
+export const lotFund = cajaDelLote
 
 /** Primera opción que se puede vender (si lleva cantidad por opción, la
  * primera que tenga unidades). */
@@ -422,54 +422,4 @@ export async function uploadFile(original: File): Promise<string> {
   form.append('file', main)
   for (const [name, file] of copies) form.append(name, file)
   return sendPhoto(form)
-}
-
-// ─── Compras con varias cajas ───
-
-export type FundAllocation = { fund: FundChoice; lines: Array<{ option: string; quantity: number; unitCost: number }> }
-
-/** Reparte las unidades de una compra entre varias cajas, asignando
- * unidades enteras a cada una según su saldo disponible. */
-export function allocatePurchase(
-  lines: Array<{ option: string; quantity: number; unitCost: number }>,
-  funds: Array<{ fund: FundChoice; balance: number }>,
-): FundAllocation[] {
-  const result: FundAllocation[] = []
-  const remaining = lines.map((l) => ({ ...l, left: l.quantity }))
-  const balances = funds.map((f) => ({ fund: f.fund, left: f.balance }))
-  for (const fb of balances) {
-    const fundLines: FundAllocation['lines'] = []
-    for (const line of remaining) {
-      if (line.left <= 0) continue
-      if (line.unitCost <= 0) continue
-      const canAfford = Math.min(line.left, Math.floor(fb.left / line.unitCost))
-      if (canAfford > 0) {
-        fundLines.push({ option: line.option, quantity: canAfford, unitCost: line.unitCost })
-        line.left -= canAfford
-        fb.left -= canAfford * line.unitCost
-      }
-    }
-    if (fundLines.length > 0) result.push({ fund: fb.fund, lines: fundLines })
-  }
-  for (const line of remaining) {
-    if (line.left > 0 && line.unitCost <= 0) {
-      const target = result[0] ?? { fund: funds[0]?.fund ?? 'capital', lines: [] as FundAllocation['lines'] }
-      if (!result.includes(target)) result.unshift(target)
-      const existing = target.lines.find((l) => l.option === line.option)
-      if (existing) existing.quantity += line.left
-      else target.lines.push({ option: line.option, quantity: line.left, unitCost: 0 })
-      line.left = 0
-    }
-  }
-  return result
-}
-
-export function allocationCost(allocs: FundAllocation[]) {
-  return allocs.reduce((sum, a) => sum + a.lines.reduce((s, l) => s + l.quantity * l.unitCost, 0), 0)
-}
-
-export function unallocatedLines(lines: Array<{ option: string; quantity: number }>, allocs: FundAllocation[]) {
-  const allocated = new Map<string, number>()
-  for (const a of allocs) for (const l of a.lines) allocated.set(l.option, (allocated.get(l.option) ?? 0) + l.quantity)
-  return lines.filter((l) => l.quantity - (allocated.get(l.option) ?? 0) > 0).map((l) => ({ option: l.option, left: l.quantity - (allocated.get(l.option) ?? 0) }))
 }

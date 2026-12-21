@@ -107,6 +107,10 @@ export const orders = pgTable('orders', {
   // Clave secreta del pedido: la guarda el teléfono del cliente para ver en
   // «Mis pedidos» cómo va su pedido y corregirlo mientras esté pendiente.
   accessToken: text('access_token').notNull().default(''),
+  // % de la ganancia que se reinvierte con el que ya se repartió este pedido.
+  // Se anota al cambiar el % en Finanzas, para que lo ya ganado no se mueva.
+  // NULL = se reparte con el % actual.
+  reinvestPercent: integer('reinvest_percent'),
 })
 
 // ───────────────────────────────────────────────────────────────────────
@@ -167,6 +171,10 @@ export const purchases = pgTable('purchases', {
   // primero). Cuando llega a 0, la próxima venta pasa al siguiente lote.
   remainingQuantity: integer('remaining_quantity').notNull(),
   notes: text('notes').notNull().default(''),
+  // Clave del envío del formulario que creó este lote ('' = de antes). Todos
+  // los lotes de una misma compra llevan la misma; si se manda dos veces, la
+  // segunda no registra nada.
+  requestKey: text('request_key').notNull().default(''),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
@@ -187,6 +195,9 @@ export const expenses = pgTable('expenses', {
   // toca con el socio `partnerId` («Te toca a ti»), porque lo suyo no
   // alcanzaba (centavos; 0 = nada). El dinero del socio no se toca.
   partnerAmount: integer('partner_amount').notNull().default(0),
+  // Solo en 'socio': true = no se le entregó dinero, su ganancia pasó a su
+  // capital (`partners.capital` subió lo mismo). Al borrarlo, vuelve a bajar.
+  toCapital: boolean('to_capital').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
