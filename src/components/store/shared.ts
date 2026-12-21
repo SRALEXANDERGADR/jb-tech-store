@@ -1,10 +1,9 @@
 // Tipos y funciones que comparten las piezas de la tienda. La lógica viene
 // tal cual de la versión anterior de Storefront.tsx: aquí solo se ordenó.
-import { useEffect } from 'react'
 import type { ComponentType } from 'react'
 import { BatteryCharging, Gamepad2, Headphones, Laptop, LayoutGrid, Package, ShieldCheck, Smartphone, Watch } from 'lucide-react'
 import { getMyOrders, type CartLine } from '@/lib/store'
-import { hasOwnPrice, optionStock, parseOptions as parseOptionList, priceRange, tracksOptionStock, variantFor } from '@/lib/variants'
+import { hasOwnPrice, optionStock, parseOptions as parseOptionList, priceRange, tracksOptionStock } from '@/lib/variants'
 import type { ProductVariant } from '@/lib/variants'
 import { money } from '../ui'
 
@@ -99,26 +98,8 @@ export function matchesQuery(product: Product, query: string) {
   return words.every((word) => haystack.includes(word))
 }
 
-export type GalleryItem = { image: string; option: string | null }
-
-/** Fotos que se pueden deslizar (como en Temu): primero la foto general
- * del producto y después la foto propia de cada opción, en el mismo orden
- * de las opciones y sin repetir la misma foto dos veces. */
-export function buildGallery(product: Product, options: string[]): GalleryItem[] {
-  const items: GalleryItem[] = []
-  const seen = new Set<string>()
-  if (product.image) { items.push({ image: product.image, option: null }); seen.add(product.image) }
-  for (const option of options) {
-    const image = variantFor(product, option)?.image
-    if (image && !seen.has(image)) { items.push({ image, option }); seen.add(image) }
-  }
-  if (!items.length) items.push({ image: product.image, option: null })
-  return items
-}
-
-export function galleryIndexFor(gallery: GalleryItem[], option: string) {
-  return gallery.findIndex((item) => item.option === option)
-}
+export { buildGallery, firstGalleryIndex, galleryIndexFor } from '@/lib/variants'
+export type { GalleryItem } from '@/lib/variants'
 
 /** % de descuento. Solo aplica al precio general: una opción con precio
  * propio no se muestra tachada contra el precio anterior del producto. */
@@ -153,17 +134,6 @@ export function instagramUrl(raw: string) {
   return `https://instagram.com/${encodeURIComponent(handle)}`
 }
 
-/** El saludo de bienvenida (voz o audio) se reproduce solo una vez al día
- * por visitante, no en cada visita: a un cliente que entra varias veces a
- * ver productos le molestaría escucharlo siempre. */
-export const WELCOME_KEY = 'jb-welcome-played'
-export function welcomeAlreadyPlayedToday() {
-  try { return localStorage.getItem(WELCOME_KEY) === new Date().toDateString() } catch { return false }
-}
-export function markWelcomePlayed() {
-  try { localStorage.setItem(WELCOME_KEY, new Date().toDateString()) } catch { /* sin almacenamiento: no pasa nada */ }
-}
-
 export function buildWhatsAppText(orderNumber: string, items: CartLine[], total: number) {
   const lines = items.map((item) => `• ${item.quantity}x ${item.name} — ${money(item.price * item.quantity)}`).join('\n')
   return `Hola JB Tech Store! Acabo de hacer el pedido ${orderNumber}:\n\n${lines}\n\nTotal: ${money(total)}`
@@ -188,166 +158,4 @@ export function loadHtml2Canvas(): Promise<any> {
     })
   }
   return html2canvasPromise
-}
-
-export type VoiceSegment = { text: string; pauseAfter: number }
-
-/** Divide el texto en fragmentos que se leen uno tras otro con pequeñas
- * pausas entre sí. Usa "..." en el texto para marcar dónde quieres una
- * pausa (el primer "..." deja una pausa un poco más larga, tipo respiro
- * inicial; los siguientes son más cortos). Los puntos y comas normales
- * también generan una pausa breve de forma natural. */
-export function splitIntoVoiceSegments(text: string): VoiceSegment[] {
-  const parts = text.split(/(\.\.\.|[.!?]+|,)/).filter((part) => part.trim() !== '')
-  const segments: VoiceSegment[] = []
-  let buffer = ''
-  let ellipsisCount = 0
-  for (const part of parts) {
-    if (part === '...') {
-      ellipsisCount++
-      if (buffer.trim()) segments.push({ text: buffer.trim(), pauseAfter: ellipsisCount === 1 ? 520 : 320 })
-      buffer = ''
-    } else if (/^[.!?]+$/.test(part)) {
-      buffer += part
-      segments.push({ text: buffer.trim(), pauseAfter: 400 })
-      buffer = ''
-    } else if (part === ',') {
-      buffer += part
-      segments.push({ text: buffer.trim(), pauseAfter: 220 })
-      buffer = ''
-    } else {
-      buffer += part
-    }
-  }
-  if (buffer.trim()) segments.push({ text: buffer.trim(), pauseAfter: 0 })
-  return segments
-}
-
-export const MALE_VOICE_HINTS = ['male', 'hombre', 'jorge', 'diego', 'carlos', 'pablo', 'miguel', 'enrique', 'juan', 'fernando', 'andrés', 'andres', 'raúl', 'raul', 'alonso', 'antonio']
-export const FEMALE_VOICE_HINTS = ['female', 'mujer', 'mónica', 'monica', 'paulina', 'lucía', 'lucia', 'esperanza', 'sabina', 'elvira', 'conchita', 'lupe', 'maría', 'maria', 'isabela', 'camila', 'valentina']
-
-/** Dice en voz alta un mensaje de bienvenida apenas se carga la tienda,
- * usando la voz nativa del navegador del visitante (no requiere subir
- * ningún archivo de audio). Busca una voz de hombre o de mujer según
- * `gender`, habla más despacio, y respeta las pausas marcadas con "..."
- * en el texto para sonar más natural. Los navegadores bloquean a veces
- * el audio automático sin interacción previa del usuario: si eso pasa,
- * se reintenta con cada toque/clic/tecla siguiente hasta que uno
- * funcione (no se queda pegado tras el primer intento fallido). */
-export function useWelcomeVoice(text: string, gender: 'hombre' | 'mujer') {
-  useEffect(() => {
-    if (!text.trim()) return
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
-    if (welcomeAlreadyPlayedToday()) return
-
-    let unlocked = false
-    let cancelled = false
-
-    const pickSpanishVoice = () => {
-      const voices = window.speechSynthesis.getVoices()
-      const spanish = voices.filter((voice) => voice.lang.toLowerCase().startsWith('es'))
-      const hints = gender === 'mujer' ? FEMALE_VOICE_HINTS : MALE_VOICE_HINTS
-      const match = spanish.find((voice) => hints.some((hint) => voice.name.toLowerCase().includes(hint)))
-      return match || spanish[0] || voices[0]
-    }
-
-    const speakSegments = (segments: VoiceSegment[]) => {
-      const voice = pickSpanishVoice()
-      let i = 0
-      const speakNext = () => {
-        if (cancelled || i >= segments.length) return
-        const segment = segments[i]
-        const utterance = new SpeechSynthesisUtterance(segment.text)
-        utterance.lang = 'es-DO'
-        if (voice) utterance.voice = voice
-        utterance.rate = 0.85 // un poco más lento, ritmo más natural
-        utterance.pitch = gender === 'mujer' ? 1.05 : 0.85 // un poco más agudo o más grave según la voz
-        utterance.onend = () => {
-          i++
-          if (segment.pauseAfter > 0) setTimeout(speakNext, segment.pauseAfter)
-          else speakNext()
-        }
-        window.speechSynthesis.speak(utterance)
-      }
-      speakNext()
-    }
-
-    const start = () => {
-      if (unlocked) return
-      unlocked = true
-      markWelcomePlayed()
-      window.speechSynthesis.cancel()
-      speakSegments(splitIntoVoiceSegments(text))
-    }
-
-    const tryAutoStart = () => {
-      if (window.speechSynthesis.getVoices().length > 0) start()
-      else window.speechSynthesis.addEventListener('voiceschanged', start, { once: true })
-    }
-    tryAutoStart()
-
-    const cleanup = () => {
-      window.removeEventListener('pointerdown', start)
-      window.removeEventListener('keydown', start)
-      window.removeEventListener('touchend', start)
-    }
-
-    window.addEventListener('pointerdown', start)
-    window.addEventListener('keydown', start)
-    window.addEventListener('touchend', start)
-
-    return () => {
-      cancelled = true
-      window.speechSynthesis.removeEventListener('voiceschanged', start)
-      cleanup()
-    }
-  }, [text, gender])
-}
-
-/** Reproduce un archivo de audio de bienvenida real apenas se carga la
- * tienda (alternativa a la voz sintetizada de arriba — solo una de las
- * dos está activa a la vez, según lo que se elija en el panel admin).
- * Si el navegador bloquea el autoplay por no haber interacción previa,
- * el audio se dispara con el primer toque/clic/tecla en la página. */
-export function useWelcomeAudio(url: string) {
-  useEffect(() => {
-    if (!url) return
-    if (typeof window === 'undefined') return
-    if (welcomeAlreadyPlayedToday()) return
-
-    const audio = new Audio(url)
-    audio.preload = 'auto'
-    let unlocked = false
-
-    const cleanup = () => {
-      window.removeEventListener('pointerdown', tryPlay)
-      window.removeEventListener('keydown', tryPlay)
-      window.removeEventListener('touchend', tryPlay)
-    }
-
-    // Reintenta en CADA interacción (no solo la primera) hasta que el
-    // navegador realmente deje reproducir el audio. Antes, el listener se
-    // quitaba tras el primer toque aunque play() fallara, así que un
-    // segundo o tercer toque ya no volvía a intentarlo.
-    const tryPlay = () => {
-      if (unlocked) return
-      audio.play().then(() => {
-        unlocked = true
-        markWelcomePlayed()
-        cleanup()
-      }).catch(() => {
-        // el navegador lo bloqueó; se reintenta con la próxima interacción
-      })
-    }
-    tryPlay()
-
-    window.addEventListener('pointerdown', tryPlay)
-    window.addEventListener('keydown', tryPlay)
-    window.addEventListener('touchend', tryPlay)
-
-    return () => {
-      cleanup()
-      audio.pause()
-    }
-  }, [url])
 }

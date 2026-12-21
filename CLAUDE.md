@@ -14,6 +14,8 @@ Lee todo antes de tocar nada. (Este repo es PÚBLICO: aquí nunca van contraseñ
 - Archivos principales:
   - `src/lib/store.ts`: todas las funciones del servidor (pedidos, productos, compras/lotes FIFO, Finanzas, notificaciones).
   - `src/lib/inventario.ts`: existencias, lotes FIFO y cajas (dueña, reinversión, socios), calculados en memoria y guardados de una vez. Ver «Pedidos e inventario en un solo paso».
+  - `src/lib/dinero.ts`: las cuentas de Finanzas y Socios (funciones puras). Las usan el panel y el servidor.
+  - `src/lib/cajas.ts`: lee el dinero de cada caja en el servidor antes de guardar una compra.
   - `src/lib/variants.ts`: precio y cantidad por opción (lo usan la tienda, el panel y el servidor).
   - `src/lib/fotos.ts`: subir y borrar fotos (R2; GitHub como respaldo y para las fotos viejas).
   - `src/lib/push.ts`: notificaciones push (Web Push hecho a mano con WebCrypto, probado contra el ejemplo oficial del RFC 8291).
@@ -143,7 +145,8 @@ Solo cambió la parte visual (frontend). No se tocó `src/lib/store.ts`, la base
 - **Letra:** Mona Sans, servida desde `public/fonts` (licencia libre OFL, el archivo de la licencia está ahí). Ya no se usa Google Fonts. La cursiva (`jb-cursiva-800.woff2`) es una versión fija y ligera, solo para títulos de marca.
 - **Logo ligero:** `public/logo-96.webp` y `logo-192.webp` (la tienda y el panel usan estos). `logo.png` se queda para la factura y el recibo en imagen.
 - **Piezas compartidas** (`src/components/ui.tsx`): `Layer` (hojas, paneles y diálogos con foco y Escape), `useConfirm()` (pregunta antes de borrar; reemplaza a `window.confirm`), `useToast()` (avisos), `Stepper` (cantidad) y `money`.
-- **Tienda:** `src/components/Storefront.tsx` conserva toda la lógica (carrito, pedido, Mis pedidos, voz de bienvenida). Las piezas están en `src/components/store/` (`ProductCard`, `ProductSheet` = ficha, `Gallery`, `Checkout` = carrito + datos + confirmación + recibo, `MyOrders`, `Search`, `Rail`, `shared.ts`). Nuevo para el cliente: buscador con resultados al escribir, ordenar por precio, filtro «solo disponibles», «Ver más» de 12 en 12, fotos a pantalla completa, sección «Así se compra aquí» y preguntas frecuentes (escritas en `Storefront.tsx` con lo que el sistema ya hace; no son editables todavía).
+- **Foto y opción van juntas:** `buildGallery`, `galleryIndexFor` y `firstGalleryIndex` están en `src/lib/variants.ts`. Si la foto general es la de una opción (el cover Mostaza), queda a nombre de esa opción; sin eso, escogerla no movía la foto. La foto en grande (`.viewer-slide`) necesita su `grid-template` con `minmax(0, 1fr)` o sale cortada en laptops.
+- **Tienda:** `src/components/Storefront.tsx` conserva toda la lógica (carrito, pedido, Mis pedidos). Las piezas están en `src/components/store/` (`ProductCard`, `ProductSheet` = ficha, `Gallery`, `Checkout` = carrito + datos + confirmación + recibo, `MyOrders`, `Search`, `Rail`, `shared.ts`). Nuevo para el cliente: buscador con resultados al escribir, ordenar por precio, filtro «solo disponibles», «Ver más» de 12 en 12, fotos a pantalla completa, sección «Así se compra aquí» y preguntas frecuentes (escritas en `Storefront.tsx` con lo que el sistema ya hace; no son editables todavía).
 - **Panel:** `src/components/AdminPanel.tsx` arma las pantallas; cada una está en `src/components/admin/` (`Inicio`, `Pedidos`, `Productos`, `Finanzas`, `Socios`, `Clientes`, `Textos`, `Papelera`, `Formularios`, `FormProducto`, `AppAvisos`). **Las cuentas siguen igual y ahora viven en `src/components/admin/cuentas.ts`** (antes estaban dentro de `AdminPanel.tsx`); el estado y las acciones están en `usePanel.tsx`; las gráficas (`graficas.tsx`) están dibujadas a mano, sin librerías.
 - **Clases de CSS:** lo de la tienda cuelga de `.store` o lleva prefijo (`pd-`, `cart-`, `mo-`, `sr-`, `st-`, `pcard`); lo del panel cuelga de `.admin` o lleva `adm-`. Así no chocan.
 - **Prueba local con datos inventados** (no toca Neon ni R2): `node demo/iniciar.mjs` desde la carpeta del proyecto. Tienda en `http://127.0.0.1:3100`, panel en `/admin`. La clave inventada del panel queda en `demo/wrangler.jsonc` (se crea sola y no se sube al repo). Con `--reiniciar` borra y vuelve a crear los datos de prueba. Compila primero y enseña lo mismo que se publicaría; con `--desarrollo` recarga la página con cada cambio del código. Necesita `npm install` dentro de `demo/` la primera vez.
@@ -186,3 +189,15 @@ Las cuentas no cambiaron: se repitieron 896 operaciones al azar en la versión a
 - En un aparato con JB Admin instalada, Chrome puede no ofrecer instalar la tienda, porque la app del panel abarca todo el sitio (`scope: "/"`, decisión del dueño; ver el punto 5).
 - En Chrome de iPhone la opción sale en Compartir (junto a la dirección), no en los tres puntos, y la pone el propio iPhone para cualquier página: la tienda no puede ni activarla ni quitarla.
 - Pruebas: `node demo/probar.mjs instalar`.
+
+## Compras con varias cajas, ganancia a capital y % de reinversión (21 de diciembre de 2026, rama `claude/project-thread-37vjcx`, SIN PUBLICAR)
+Pruebas: `node demo/probar.mjs finanzas` (guarda aparte los datos de la prueba local y los devuelve al terminar).
+
+- **Las cuentas están en `src/lib/dinero.ts`** (`calcularDinero`). `cuentas.ts` las usa para el panel y `cajas.ts` para el servidor. Si cambia una fórmula, se cambia ahí una sola vez.
+- **Comprar con varias cajas:** en «Reponer», si la caja elegida no alcanza sale «Completar con». Cada unidad se paga entera con una sola caja y cada caja crea su lote (`repartirCompra`). Así, al vender, el costo vuelve a la caja correcta.
+- **Ninguna compra puede dejar una caja en negativo.** El botón se apaga y, además, `recordPurchase` comprueba el saldo al guardar. Antes solo salía un aviso. Una caja que ya esté en negativo no puede comprar hasta que vuelva a tener dinero.
+- **Clave de cada compra** (`purchases.request_key`): repetir el envío no la registra dos veces.
+- **Pasar la ganancia de un socio a su capital** (`capitalizePartnerProfit`): sube `partners.capital` y anota un gasto `socio` con `expenses.to_capital = true`, las dos cosas juntas. No es dinero entregado: Socios lo dice aparte. Borrar ese movimiento en Gastos vuelve a bajar el capital.
+- **Cambiar el % que se reinvierte** (`saveFinanceSettings`): los pedidos ya pagados se marcan con el % que tenían (`orders.reinvest_percent`; vacío = el actual). Lo ganado antes no se mueve, ni al cancelar o corregir después una de esas ventas. Un pedido viejo que se paga después del cambio entra con el % nuevo. Los cambios de % hechos antes de publicar esto no se reconstruyen.
+- `saveContent` («Textos») ignora `capitalInicial` y `reinvestPercent`: solo se cambian en Finanzas.
+- `saveTogether` acepta `locks` y `checks`. Para lo que dependa del saldo de una caja, usa `candadoDinero()` y `sigueIgual`.

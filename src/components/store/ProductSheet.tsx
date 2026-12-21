@@ -8,7 +8,7 @@ import { Gallery, PhotoViewer } from './Gallery'
 import { ProductCard } from './ProductCard'
 import type { AddHandler, OpenHandler } from './ProductCard'
 import { Rail } from './Rail'
-import { buildGallery, defaultOption, discountPercent, galleryIndexFor, parseOptions } from './shared'
+import { buildGallery, defaultOption, discountPercent, firstGalleryIndex, galleryIndexFor, parseOptions } from './shared'
 import type { Product } from './shared'
 
 /** Ficha completa del producto. En el teléfono ocupa toda la pantalla; en
@@ -23,7 +23,7 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
   const options = useMemo(() => parseOptions(product), [product])
   const gallery = useMemo(() => buildGallery(product, options), [product, options])
   const [selected, setSelected] = useState(() => defaultOption(product, initialOption))
-  const [index, setIndex] = useState(() => Math.min(Math.max(0, initialIndex), gallery.length - 1))
+  const [index, setIndex] = useState(() => firstGalleryIndex(product, gallery, selected, initialIndex))
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
@@ -49,7 +49,7 @@ export function ProductSheet({ product, initialOption, initialIndex, copy, cartC
   }
   const pickOption = (option: string) => {
     setSelected(option)
-    const galleryIndex = galleryIndexFor(gallery, option)
+    const galleryIndex = galleryIndexFor(product, gallery, option)
     if (galleryIndex >= 0) setIndex(galleryIndex)
   }
   const handleAdd = () => {
