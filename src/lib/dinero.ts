@@ -6,12 +6,26 @@
 // Todo en centavos.
 // ───────────────────────────────────────────────────────────────────────
 
-/** Una caja: 'capital' (dinero del negocio), 'reinversion' o 'socio:<id>'. */
+/** De dónde sale el dinero de una compra:
+ *   'capital'        dinero del negocio
+ *   'reinversion'    dinero de la dueña para reinvertir
+ *   'retirar'        dinero de la dueña de «Puedes retirar»
+ *   'socio:<id>'     capital de un socio (lo que puso para comprar)
+ *   'ganancia:<id>'  ganancia de un socio que todavía no se le ha entregado */
 export type Caja = string
+/** Cuánto puso una caja. Una compra, un lote o una venta puede tener varias. */
+export type Aporte = { fund: Caja; amount: number }
+/** Unidades vendidas de un mismo lote y el dinero exacto que las había pagado.
+ * `lot`: número del lote; 0 = no había lote detrás; -1 = venta de antes de
+ * guardar el lote (solo se sabe de qué caja salió). */
+export type Origen = { lot: number; qty: number; parts: Aporte[] }
 
-type LineaVendida = { price: number; quantity: number; cost: number; reinvCost?: number; reinvQty?: number; partnerShares?: Array<{ partnerId: number; qty: number; cost: number }> }
+type LineaVendida = { price: number; quantity: number; cost: number; reinvCost?: number; reinvQty?: number; partnerShares?: Array<{ partnerId: number; qty: number; cost: number }>; sources?: Origen[] }
 export type PedidoDinero = { total: number; status: string; paymentStatus: string; reinvestPercent?: number | null; items: LineaVendida[] }
-export type CompraDinero = { fund: string; partnerId: number | null; totalCost: number; remainingQuantity: number; unitCost: number }
+/** `funding`: solo si el lote se pagó con varias cajas. `amount` es lo que puso
+ * cada una y `left` lo que de eso sigue en unidades sin vender. */
+export type AporteLote = Aporte & { left: number }
+export type CompraDinero = { fund: string; partnerId: number | null; totalCost: number; remainingQuantity: number; unitCost: number; funding?: AporteLote[] | null }
 export type GastoDinero = { type: string; partnerId: number | null; amount: number; partnerAmount?: number; toCapital?: boolean }
 export type SocioDinero = { id: number; name: string; capital: number; percent: number; active: boolean }
 
@@ -30,9 +44,54 @@ export const porcentajeGuardado = (value: string | undefined) => {
   return Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 70
 }
 
-/** Caja con la que se pagó un lote de compra. */
+/** Caja de un lote que se pagó con una sola. */
 export const cajaDelLote = (lote: Pick<CompraDinero, 'fund' | 'partnerId'>): Caja =>
-  lote.fund === 'reinversion' ? 'reinversion' : lote.fund === 'socio' && lote.partnerId ? `socio:${lote.partnerId}` : 'capital'
+  lote.fund === 'reinversion' || lote.fund === 'retirar' ? lote.fund
+    : (lote.fund === 'socio' || lote.fund === 'ganancia') && lote.partnerId ? `${lote.fund}:${lote.partnerId}`
+    : 'capital'
+
+/** Lo que puso cada caja en un lote y lo que de eso sigue sin vender. */
+export const aportesDelLote = (lote: CompraDinero): AporteLote[] =>
+  lote.funding?.length ? lote.funding : [{ fund: cajaDelLote(lote), amount: lote.totalCost, left: lote.remainingQuantity * lote.unitCost }]
+
+/** Número del socio de una caja (0 si no es de un socio). */
+export const socioDeCaja = (caja: Caja) => /^(socio|ganancia):\d+$/.test(caja) ? Number(caja.split(':')[1]) : 0
+
+/** Nombre de una caja, para títulos y listas. */
+export const nombreCaja = (caja: Caja, socio = 'un socio') =>
+  caja === 'reinversion' ? 'Dinero para reinvertir' : caja === 'retirar' ? 'Tu dinero de «Puedes retirar»'
+    : caja.startsWith('socio:') ? `Capital de ${socio}` : caja.startsWith('ganancia:') ? `Ganancia de ${socio}` : 'Dinero del negocio'
+
+/** La misma caja dentro de una frase: «el dinero del negocio». */
+export const cajaEnFrase = (caja: Caja, socio = 'un socio') =>
+  caja === 'reinversion' ? 'el dinero para reinvertir' : caja === 'retirar' ? 'tu dinero de «Puedes retirar»'
+    : caja.startsWith('socio:') ? `el capital de ${socio}` : caja.startsWith('ganancia:') ? `la ganancia de ${socio}` : 'el dinero del negocio'
+
+/** Reparte `total` según los pesos, redondeando sobre lo acumulado para que
+ * la suma de las partes dé exacto el total (y ninguna parte pase de su peso
+ * cuando el total no pasa de la suma de los pesos). */
+export function splitByWeight(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((acc, weight) => acc + weight, 0)
+  let accWeight = 0
+  let previous = 0
+  return weights.map((weight) => {
+    accWeight += weight
+    const upTo = sum > 0 ? Math.round((total * accWeight) / sum) : 0
+    const part = upTo - previous
+    previous = upTo
+    return part
+  })
+}
+
+/** Saca `total` de unos aportes, de cada uno en proporción a lo que tiene, y
+ * se lo resta. Los centavos cuadran siempre: al sacarlo todo, quedan en 0. */
+export function sacarAportes(aportes: Aporte[], total: number): Aporte[] {
+  const montos = splitByWeight(total, aportes.map((aporte) => aporte.amount))
+  const sacado = aportes.map((aporte, index) => ({ fund: aporte.fund, amount: montos[index] }))
+  aportes.forEach((aporte, index) => { aporte.amount -= montos[index] })
+  const conDinero = sacado.filter((aporte) => aporte.amount !== 0)
+  return conDinero.length ? conDinero : sacado.slice(0, 1)
+}
 
 /** Parte de un retiro personal que salió de tu parte con un socio («Te toca a
  * ti»), porque lo tuyo no alcanzaba. 0 en cualquier otro gasto. */
@@ -41,43 +100,69 @@ export function fromPartner(expense: GastoDinero) {
   return Math.min(expense.amount, Math.max(0, expense.partnerAmount ?? 0))
 }
 
-/** Lo vendido, lo que costó y lo que salió de cada caja en unos pedidos.
- * `reinvQty`/`reinvCost` de cada línea dicen cuántas unidades salieron de
- * lotes pagados con el dinero para reinvertir y cuánto costaron; con cada
- * socio, lo mismo en `partnerShares`. El descuento del pedido se reparte en
- * proporción al precio de cada línea. */
+/** Lo que costó una línea de un pedido, exacto. */
+export const costoDeLinea = (item: LineaVendida) => item.sources ? suma(item.sources, (origen) => suma(origen.parts, (parte) => parte.amount)) : item.cost * item.quantity
+
+/** De qué cajas salió la mercancía de una línea: lo que costó y qué parte de
+ * la venta le corresponde a cada una (en unidades; puede ser media unidad). Si
+ * una unidad se pagó con varias cajas, su venta se reparte entre ellas en
+ * proporción a lo que puso cada una. Es el ÚNICO sitio donde se decide eso. */
+export function cajasDeLinea(item: LineaVendida): Array<{ fund: Caja; units: number; cost: number }> {
+  const cajas = new Map<Caja, { fund: Caja; units: number; cost: number }>()
+  const sumar = (fund: Caja, units: number, cost: number) => {
+    const caja = cajas.get(fund) ?? { fund, units: 0, cost: 0 }
+    caja.units += units
+    caja.cost += cost
+    cajas.set(fund, caja)
+  }
+  if (item.sources) {
+    for (const origen of item.sources) {
+      const total = suma(origen.parts, (parte) => parte.amount)
+      origen.parts.forEach((parte, index) => sumar(parte.fund, total > 0 ? (origen.qty * parte.amount) / total : index === 0 ? origen.qty : 0, parte.amount))
+    }
+    return [...cajas.values()]
+  }
+  // Ventas de antes: `reinvQty`/`reinvCost` dicen cuántas unidades salieron de
+  // lotes pagados con el dinero para reinvertir y cuánto costaron; con cada
+  // socio, lo mismo en `partnerShares`. El resto es del negocio.
+  const reinvQty = Math.min(item.quantity, Math.max(0, item.reinvQty ?? 0))
+  if (reinvQty) sumar('reinversion', reinvQty, item.reinvCost ?? 0)
+  for (const part of item.partnerShares ?? []) if (part.qty > 0) sumar(`socio:${part.partnerId}`, part.qty, part.cost ?? 0)
+  const otras = [...cajas.values()]
+  const units = item.quantity - suma(otras, (caja) => caja.units)
+  if (units > 0) sumar('capital', units, item.cost * item.quantity - suma(otras, (caja) => caja.cost))
+  return [...cajas.values()]
+}
+
+/** Lo vendido, lo que costó y lo que salió de cada caja en unos pedidos. El
+ * descuento del pedido se reparte en proporción al precio de cada línea. */
 function sumarVentas(pedidos: PedidoDinero[], socios: SocioDinero[]) {
   const ingresos = suma(pedidos, (pedido) => pedido.total)
-  const costoVentas = suma(pedidos, (pedido) => suma(pedido.items, (item) => item.cost * item.quantity))
-  let ventasReinvExacto = 0
-  let recuperadoReinv = 0
-  const ventasSocio = new Map<number, number>()
-  const recuperadoSocio = new Map<number, number>()
+  const costoVentas = suma(pedidos, (pedido) => suma(pedido.items, costoDeLinea))
+  const vendidoDe = new Map<Caja, number>()
+  const costoDe = new Map<Caja, number>()
   for (const pedido of pedidos) {
     const subtotal = suma(pedido.items, (item) => item.price * item.quantity)
     const share = subtotal > 0 ? pedido.total / subtotal : 0
-    for (const item of pedido.items) {
-      const reinvQty = Math.min(item.quantity, Math.max(0, item.reinvQty ?? 0))
-      if (reinvQty) {
-        ventasReinvExacto += item.price * reinvQty * share
-        recuperadoReinv += item.reinvCost ?? 0
-      }
-      for (const part of item.partnerShares ?? []) {
-        if (!(part.qty > 0)) continue
-        ventasSocio.set(part.partnerId, (ventasSocio.get(part.partnerId) ?? 0) + item.price * part.qty * share)
-        recuperadoSocio.set(part.partnerId, (recuperadoSocio.get(part.partnerId) ?? 0) + (part.cost ?? 0))
-      }
+    for (const item of pedido.items) for (const caja of cajasDeLinea(item)) {
+      vendidoDe.set(caja.fund, (vendidoDe.get(caja.fund) ?? 0) + item.price * caja.units * share)
+      costoDe.set(caja.fund, (costoDe.get(caja.fund) ?? 0) + caja.cost)
     }
   }
+  /** Lo que costó la mercancía ya vendida de una caja: vuelve a esa caja. */
+  const recuperado = (caja: Caja) => costoDe.get(caja) ?? 0
   const deSocio = (id: number) => {
-    const ventas = Math.round(ventasSocio.get(id) ?? 0)
-    const recuperado = recuperadoSocio.get(id) ?? 0
-    return { ventas, recuperado, ganancia: ventas - recuperado }
+    const ventas = Math.round((vendidoDe.get(`socio:${id}`) ?? 0) + (vendidoDe.get(`ganancia:${id}`) ?? 0))
+    const costo = recuperado(`socio:${id}`) + recuperado(`ganancia:${id}`)
+    return { ventas, recuperado: costo, ganancia: ventas - costo }
   }
+  // Lo que compró la dueña con su propio dinero (el de reinvertir o el de
+  // «Puedes retirar») gana solo para ella.
+  const propiaDe = (caja: Caja) => Math.round(vendidoDe.get(caja) ?? 0) - recuperado(caja)
   const gananciaBruta = ingresos - costoVentas
-  const gananciaPropia = Math.round(ventasReinvExacto) - recuperadoReinv
+  const gananciaPropia = propiaDe('reinversion') + propiaDe('retirar')
   const gananciaSocios = suma(socios, (socio) => deSocio(socio.id).ganancia)
-  return { ingresos, costoVentas, gananciaBruta, recuperadoReinv, gananciaPropia, gananciaSocios, deSocio, gananciaNegocio: gananciaBruta - gananciaPropia - gananciaSocios }
+  return { ingresos, costoVentas, gananciaBruta, recuperado, gananciaPropia, gananciaSocios, deSocio, gananciaNegocio: gananciaBruta - gananciaPropia - gananciaSocios }
 }
 
 /** Todas las cuentas del dinero, a partir de pedidos pagados + compras +
@@ -91,38 +176,62 @@ export function calcularDinero<Pedido extends PedidoDinero, Socio extends SocioD
   // (por ejemplo, si se le devolvió el dinero al cliente).
   const paidOrders = datos.orders.filter((order) => order.paymentStatus === 'Pagado' && order.status !== 'Cancelado')
   const ventas = sumarVentas(paidOrders, partners)
-  const { ingresos, costoVentas, gananciaBruta, gananciaPropia, gananciaSocios, gananciaNegocio, recuperadoReinv } = ventas
+  const { ingresos, costoVentas, gananciaBruta, gananciaPropia, gananciaSocios, gananciaNegocio, recuperado } = ventas
+
+  // Lo que ha puesto cada caja en compras.
+  const gastadoDe = new Map<Caja, number>()
+  const sinVenderDe = new Map<Caja, number>()
+  for (const purchase of purchases) for (const aporte of aportesDelLote(purchase)) {
+    gastadoDe.set(aporte.fund, (gastadoDe.get(aporte.fund) ?? 0) + aporte.amount)
+    sinVenderDe.set(aporte.fund, (sinVenderDe.get(aporte.fund) ?? 0) + aporte.left)
+  }
+  const gastado = (caja: Caja) => gastadoDe.get(caja) ?? 0
 
   // Cada socio: lo que costó su mercancía vuelve a su caja y la ganancia se
   // divide: su % para él y el resto para la dueña (directo a «Puedes
   // retirar», sin pasar por el negocio).
   const partnerStats = partners.map((partner) => {
-    const { ventas: vendido, recuperado, ganancia } = ventas.deSocio(partner.id)
+    const suCapital = `socio:${partner.id}`, suGanancia = `ganancia:${partner.id}`
+    const { ventas: vendido, recuperado: vuelto, ganancia } = ventas.deSocio(partner.id)
     const parteSocio = Math.round((ganancia * partner.percent) / 100)
-    const lots = purchases.filter((purchase) => cajaDelLote(purchase) === `socio:${partner.id}`)
-    const gastado = suma(lots, (purchase) => purchase.totalCost)
-    const mercancia = suma(lots, (purchase) => purchase.remainingQuantity * purchase.unitCost)
+    const gastadoCapital = gastado(suCapital), recuperadoCapital = recuperado(suCapital)
+    const mercancia = (sinVenderDe.get(suCapital) ?? 0) + (sinVenderDe.get(suGanancia) ?? 0)
     const pagos = expenses.filter((expense) => expense.type === 'socio' && expense.partnerId === partner.id)
     // Lo que ya no se le debe de su ganancia: lo que se le entregó en la mano
-    // más lo que se pasó a su capital (eso no salió de su caja: `capital`
+    // más lo que se pasó a su capital (eso no salió de su dinero: `capital`
     // subió lo mismo).
     const pagado = suma(pagos, (expense) => expense.amount)
     const pasadoACapital = suma(pagos.filter((expense) => expense.toCapital), (expense) => expense.amount)
-    // Caja del socio: lo que invirtió − lo que se compró con eso + lo que
-    // vuelve al vender + su parte de la ganancia − lo que ya se le entregó.
-    const caja = partner.capital - gastado + recuperado + parteSocio - pagado
+    // Su ganancia: lo que le tocó − lo que ya se le entregó − lo que se puso en
+    // compras + lo que de eso volvió al vender.
+    const enCompras = gastado(suGanancia) - recuperado(suGanancia)
+    const ganado = parteSocio - pagado - enCompras
+    // Su capital para comprar. Lo que se le entregó por encima de su ganancia
+    // (`deMas`) salió de aquí.
+    const deMas = Math.max(0, -ganado)
+    const capitalSolo = partner.capital - gastadoCapital + recuperadoCapital - deMas
+    // Antes las dos cajas eran una sola y hubo compras «con su dinero» que
+    // usaron más que su capital: esa parte (`adelantado`) la puso su ganancia y
+    // está en mercancía, así que se le debe pero todavía no hay con qué pagarla.
+    const leQueda = Math.max(0, ganado)
+    const adelantado = Math.min(leQueda, Math.max(0, -capitalSolo))
+    const capitalLibre = capitalSolo + adelantado
+    const gananciaLibre = leQueda - adelantado
+    // Todo su dinero ahora.
+    const caja = capitalLibre + gananciaLibre
     // Tu parte de la ganancia con este socio («Te toca a ti») y lo que ya
     // sacaste de ella en retiros donde lo tuyo no alcanzó.
     const parteDuena = ganancia - parteSocio
     const sacado = suma(expenses.filter((expense) => expense.partnerId === partner.id), fromPartner)
-    return { partner, ventas: vendido, recuperado, ganancia, parteSocio, parteDuena, sacado, restante: parteDuena - sacado, leQueda: Math.max(0, parteSocio - pagado), gastado, mercancia, pagado, pasadoACapital, entregado: pagado - pasadoACapital, caja, used: lots.length > 0 || pagado > 0 || sacado > 0 }
+    return { partner, ventas: vendido, recuperado: vuelto, ganancia, parteSocio, parteDuena, sacado, restante: parteDuena - sacado, leQueda, enCompras, deMas, adelantado, capitalLibre, gananciaLibre, gastadoCapital, recuperadoCapital, mercancia, pagado, pasadoACapital, entregado: pagado - pasadoACapital, caja }
   })
   const parteDuenaSocios = suma(partnerStats, (stat) => stat.parteDuena)
   const recuperadoSocios = suma(partnerStats, (stat) => stat.recuperado)
 
-  const gastadoReinv = suma(purchases.filter((purchase) => purchase.fund === 'reinversion'), (purchase) => purchase.totalCost)
-  const gastadoCapital = suma(purchases.filter((purchase) => cajaDelLote(purchase) === 'capital'), (purchase) => purchase.totalCost)
-  const recuperadoCapital = costoVentas - recuperadoReinv - recuperadoSocios
+  const gastadoReinv = gastado('reinversion'), recuperadoReinv = recuperado('reinversion')
+  const gastadoRetirar = gastado('retirar'), recuperadoRetirar = recuperado('retirar')
+  const gastadoCapital = gastado('capital')
+  const recuperadoCapital = costoVentas - recuperadoReinv - recuperadoRetirar - recuperadoSocios
   const capitalInicial = Number(content.capitalInicial || 0)
   // Los gastos del NEGOCIO salen del capital del negocio (el dinero con
   // que se compra mercancía), no de la ganancia: así la ganancia que se
@@ -151,16 +260,20 @@ export function calcularDinero<Pedido extends PedidoDinero, Socio extends SocioD
   const reinversion = suma(repartos, (reparto) => reparto.reinversion)
   const paraTi = gananciaNegocio - reinversion
   const dineroReinvertir = reinversion - gastadoReinv + recuperadoReinv
-  const disponibleRetirar = paraTi + gananciaPropia + parteDuenaSocios - gastosPersonales
+  const disponibleRetirar = paraTi + gananciaPropia + parteDuenaSocios - gastosPersonales - gastadoRetirar + recuperadoRetirar
 
   /** Lo que hay ahora en una caja. */
-  const saldo = (caja: Caja) => caja === 'reinversion' ? dineroReinvertir
-    : caja.startsWith('socio:') ? partnerStats.find((stat) => `socio:${stat.partner.id}` === caja)?.caja ?? 0
-    : capitalDisponible
+  const saldo = (caja: Caja) => {
+    if (caja === 'reinversion') return dineroReinvertir
+    if (caja === 'retirar') return disponibleRetirar
+    if (caja === 'capital') return capitalDisponible
+    const stat = partnerStats.find((item) => item.partner.id === socioDeCaja(caja))
+    return caja.startsWith('ganancia:') ? stat?.gananciaLibre ?? 0 : stat?.capitalLibre ?? 0
+  }
 
   return {
     paidOrders, ingresos, costoVentas, gananciaBruta, gananciaPropia, gananciaSocios, gananciaNegocio, partnerStats, parteDuenaSocios,
-    gastadoReinv, gastadoCapital, recuperadoReinv, recuperadoCapital, capitalInicial, gastosNegocio, capitalDisponible, gastosPersonales,
+    gastadoReinv, gastadoRetirar, gastadoCapital, recuperadoReinv, recuperadoRetirar, recuperadoCapital, capitalInicial, gastosNegocio, capitalDisponible, gastosPersonales,
     reinvestPercent, repartos, reinversion, paraTi, dineroReinvertir, disponibleRetirar, saldo,
   }
 }
@@ -169,75 +282,22 @@ export function calcularDinero<Pedido extends PedidoDinero, Socio extends SocioD
 // COMPRAS PAGADAS CON VARIAS CAJAS
 // ───────────────────────────────────────────────────────────────────────
 export type LineaCompra = { option: string; quantity: number; unitCost: number }
-/** Lo que paga una caja: sus unidades quedan como lotes de esa caja. */
-export type ParteCompra = { fund: Caja; lines: LineaCompra[] }
-
 export const costoDeLineas = (lines: LineaCompra[]) => suma(lines, (line) => line.quantity * line.unitCost)
-export const unidadesDeLineas = (lines: LineaCompra[]) => suma(lines, (line) => line.quantity)
 
-// Tope de combinaciones que se prueban: sobra para compras normales y evita
-// que un formulario enorme deje pegado el teléfono.
-const MAX_PRUEBAS = 20000
-
-/** Reparte una compra entre varias cajas, en el orden elegido: la primera
- * paga todo lo que pueda y las demás completan. Cada unidad se paga entera
- * con una sola caja (es lo que permite que, al venderla, su costo vuelva a
- * la caja correcta). Si no se puede cubrir todo, `faltan` dice cuántas
- * unidades quedan sin pagar. */
-export function repartirCompra(lines: LineaCompra[], cajas: Array<{ fund: Caja; saldo: number }>): { partes: ParteCompra[]; faltan: number } {
-  // Lo más caro primero: es lo más difícil de acomodar.
-  const pagadas = lines.map((line, index) => ({ ...line, index })).filter((line) => line.unitCost > 0 && line.quantity > 0).sort((a, b) => b.unitCost - a.unitCost)
-  const saldos = cajas.map((caja) => Math.max(0, caja.saldo))
-  const cuantas = pagadas.map(() => cajas.map(() => 0))
-  let pruebas = 0
-  let mejor: { faltan: number; cuantas: number[][] } | null = null
-
-  // Prueba a cubrir la línea `i` desde la caja `c`; `left` es lo que falta de
-  // esa línea. Devuelve true en cuanto encuentra cómo pagarlo todo.
-  const probar = (i: number, c: number, left: number, faltan: number): boolean => {
-    pruebas += 1
-    if (i === pagadas.length) {
-      if (!mejor || faltan < mejor.faltan) mejor = { faltan, cuantas: cuantas.map((fila) => [...fila]) }
-      return faltan === 0
-    }
-    const siguiente = (sinPagar: number) => probar(i + 1, 0, pagadas[i + 1]?.quantity ?? 0, faltan + sinPagar)
-    if (left === 0 || c === cajas.length) return siguiente(left)
-    const { unitCost } = pagadas[i]
-    for (let n = Math.min(left, Math.floor(saldos[c] / unitCost)); n >= 0; n -= 1) {
-      cuantas[i][c] = n
-      saldos[c] -= n * unitCost
-      const listo = probar(i, c + 1, left - n, faltan)
-      saldos[c] += n * unitCost
-      cuantas[i][c] = 0
-      if (listo) return true
-      if (pruebas > MAX_PRUEBAS) return false
-    }
-    return false
-  }
-  probar(0, 0, pagadas[0]?.quantity ?? 0, 0)
-
-  const { faltan, cuantas: reparto } = mejor as unknown as { faltan: number; cuantas: number[][] }
-  const partes = cajas.map((caja, c) => ({
-    fund: caja.fund,
-    // En el mismo orden en que se escribieron. Lo que salió gratis no gasta
-    // dinero de nadie: va con la caja elegida primero.
-    lines: lines.flatMap((line, index) => {
-      const pagada = pagadas.findIndex((item) => item.index === index)
-      const quantity = pagada >= 0 ? reparto[pagada][c] : c === 0 && line.unitCost <= 0 ? line.quantity : 0
-      return quantity > 0 ? [{ option: line.option, quantity, unitCost: line.unitCost }] : []
-    }),
-  })).filter((parte) => parte.lines.length > 0)
-  return { partes, faltan }
+/** ¿Cuadra lo que se puso de cada caja con lo que cuesta la compra?
+ * `excedidas`: cajas de las que se quiere sacar más de lo que tienen. */
+export function revisarPago(total: number, partes: Array<Aporte & { saldo: number }>) {
+  const puesto = suma(partes, (parte) => parte.amount)
+  return { faltan: Math.max(0, total - puesto), sobran: Math.max(0, puesto - total), excedidas: partes.filter((parte) => parte.amount > 0 && parte.amount > parte.saldo).map((parte) => parte.fund) }
 }
 
-/** ¿Las partes suman exactamente lo que se compró, línea por línea? */
-export function partesCompletas(lines: LineaCompra[], partes: ParteCompra[]) {
-  const cuenta = new Map<string, number>()
-  const sumar = (line: LineaCompra, signo: number) => {
-    const clave = `${line.unitCost}|${line.option}`
-    cuenta.set(clave, (cuenta.get(clave) ?? 0) + signo * line.quantity)
-  }
-  for (const line of lines) sumar(line, 1)
-  for (const parte of partes) for (const line of parte.lines) sumar(line, -1)
-  return [...cuenta.values()].every((value) => value === 0)
+/** Lo que pone cada caja en cada línea de la compra: todas llevan la misma
+ * mezcla, así ninguna caja recupera su dinero antes que otra. */
+export function pagarLineas(lines: LineaCompra[], partes: Aporte[]): Aporte[][] {
+  const quedan = partes.filter((parte) => parte.amount > 0).map((parte) => ({ ...parte }))
+  const primera = partes[0]?.fund ?? 'capital'
+  return lines.map((line) => {
+    const costo = line.quantity * line.unitCost
+    return costo > 0 ? sacarAportes(quedan, costo) : [{ fund: primera, amount: 0 }]
+  })
 }

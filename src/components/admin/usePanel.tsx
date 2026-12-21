@@ -11,13 +11,14 @@ import {
 import { errorText } from '@/lib/errores'
 import { invoiceImage } from '@/lib/invoiceImage'
 import { optionFromName } from '@/lib/variants'
-import type { LineaCompra, ParteCompra } from '@/lib/dinero'
+import { aportesDelLote, cajaEnFrase, socioDeCaja } from '@/lib/dinero'
+import type { Aporte, LineaCompra } from '@/lib/dinero'
 import { textosAlDia } from '@/lib/textosTienda'
 import { trasCerrarCapas } from '@/components/atras'
 import { useConfirm, useToast } from '@/components/ui'
 import { ensurePushActive, setAdminManifest } from './AppAvisos'
 import {
-  TAB_IDS, buildInvoiceDoc, cents, emptyDraft, emptyExpenseDraft, emptySaleLine, fundNameFor, loadJsPdf, lotFund, money, purchaseDraftFor, toDraft, toMoneyInput, uploadFile,
+  TAB_IDS, buildInvoiceDoc, cents, emptyDraft, emptyExpenseDraft, emptySaleLine, enLista, loadJsPdf, money, purchaseDraftFor, toDraft, toMoneyInput, uploadFile,
 } from './modelo'
 import type {
   AdminData, CatalogFilter, Customer, CustomerDraft, Expense, ExpenseDraft, ExpenseSplit, OptionDraft, Order, OrderDraft, OrderFilter, Partner, PartnerDraft,
@@ -355,21 +356,21 @@ export function usePanel() {
     setEditingPurchase((current) => current && { ...current, lines: current.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) })
   }
 
-  async function handleSavePurchase(event: FormEvent<HTMLFormElement>, plan: { lines: LineaCompra[]; partes: ParteCompra[]; faltan: number }) {
+  async function handleSavePurchase(event: FormEvent<HTMLFormElement>, plan: { lines: LineaCompra[]; funds: Aporte[]; ready: boolean }) {
     event.preventDefault()
     if (!editingPurchase) return
     const draft = editingPurchase
     const lines = draft.lines.map((line) => ({ ...line, unitCost: line.unitCost !== '' ? line.unitCost : draft.sameCost })).filter((line) => Number(line.quantity) > 0)
     if (!lines.length) { setError('Pon cuántas unidades compraste (al menos 1).'); return }
     if (lines.some((line) => line.unitCost === '' || Number(line.unitCost) < 0)) { setError('Pon el costo por unidad de cada compra.'); return }
-    if (plan.faltan > 0) { setError('El dinero elegido no alcanza para todas las unidades. Marca otra caja o baja la cantidad.'); return }
+    if (!plan.ready) { setError('Lo que sale de cada dinero no cuadra con el total de la compra.'); return }
     await withBusy(async () => {
       try {
-        const result = await recordPurchase({ data: { productId: Number(draft.productId), notes: draft.notes, token: draft.token, lines: plan.lines, allocations: plan.partes } })
+        const result = await recordPurchase({ data: { productId: Number(draft.productId), notes: draft.notes, token: draft.token, lines: plan.lines, funds: plan.funds.map(({ fund, amount }) => ({ fund, amount })) } })
         setEditingPurchase(null)
         const partnerNames = new Map(data?.partners.map((partner) => [partner.id, partner.name]))
-        const names = result.funds.map((fund) => fundNameFor(fund, partnerNames).replace(/^Dinero/, 'dinero'))
-        const paidWith = names.length === 1 && result.funds[0] === 'capital' ? '' : ` con el ${names.join(' y el ')}`
+        const names = result.funds.map((fund) => cajaEnFrase(fund, partnerNames.get(socioDeCaja(fund))))
+        const paidWith = names.length === 1 && result.funds[0] === 'capital' ? '' : ` con ${enLista(names)}`
         setNotice(result.repeated ? `Esa compra ya había quedado registrada por ${money(result.total)}${paidWith}: no se registró otra vez.`
           : result.lots > 1 ? `Listo: compra registrada por ${money(result.total)}${paidWith}, en ${result.lots} lotes.`
           : `Listo: compra registrada por ${money(result.total)}${paidWith}.`)
@@ -384,17 +385,17 @@ export function usePanel() {
   async function confirmDeletePurchase(purchase: Purchase) {
     const sold = purchase.quantity - purchase.remainingQuantity
     const partnerNames = new Map((data?.partners ?? []).map((partner) => [partner.id, partner.name]))
-    const pocket = fundNameFor(lotFund(purchase), partnerNames).replace(/^Dinero/, 'dinero')
+    const vuelven = enLista(aportesDelLote(purchase).filter((part) => part.left > 0).map((part) => `${money(part.left)} a ${cajaEnFrase(part.fund, partnerNames.get(socioDeCaja(part.fund)))}`)).replace(/ a el /g, ' al ')
     const ok = await confirm(sold > 0
       ? {
           title: `¿Quitar las ${purchase.remainingQuantity} que quedan de este lote?`,
-          message: `De este lote ya se vendieron ${sold}. No se puede borrar entero sin descuadrar las Finanzas, así que se quitarán solo las ${purchase.remainingQuantity} que quedan: salen del inventario y ${money(purchase.remainingQuantity * purchase.unitCost)} vuelven al ${pocket}.`,
+          message: `De este lote ya se vendieron ${sold}. No se puede borrar entero sin descuadrar las Finanzas, así que se quitarán solo las ${purchase.remainingQuantity} que quedan: salen del inventario${vuelven ? ` y vuelven ${vuelven}` : ''}.`,
           confirmLabel: `Quitar las ${purchase.remainingQuantity} que quedan`,
           danger: true,
         }
       : {
           title: '¿Borrar esta compra?',
-          message: `Se restan ${purchase.remainingQuantity} unidades del inventario y ${money(purchase.totalCost)} vuelven al ${pocket}.`,
+          message: `Se restan ${purchase.remainingQuantity} unidades del inventario${vuelven ? ` y vuelven ${vuelven}` : ''}.`,
           confirmLabel: 'Borrar compra',
           danger: true,
         })
@@ -554,7 +555,7 @@ export function usePanel() {
   async function confirmDeleteExpense(expense: Expense) {
     const partnerName = data?.partners.find((partner) => partner.id === expense.partnerId)?.name ?? 'el socio'
     const ok = await confirm(expense.toCapital
-      ? { title: '¿Deshacer el paso a capital?', message: `Los ${money(expense.amount)} salen de lo que invirtió ${partnerName} y vuelven a contar como ganancia que se le debe. «Su dinero ahora» no cambia.`, confirmLabel: 'Deshacer', danger: true }
+      ? { title: '¿Deshacer el paso a capital?', message: `Los ${money(expense.amount)} salen de lo que invirtió ${partnerName} y vuelven a contar como ganancia que se le debe. Todo su dinero junto sigue siendo el mismo.`, confirmLabel: 'Deshacer', danger: true }
       : { title: '¿Borrar este gasto?', message: `«${expense.description}» por ${money(expense.amount)}. Ese dinero vuelve a contar donde estaba.`, confirmLabel: 'Borrar gasto', danger: true })
     if (ok) await withBusy(() => deleteExpense({ data: expense.id }), expense.toCapital ? 'Paso a capital deshecho' : 'Gasto borrado')
   }
@@ -586,7 +587,7 @@ export function usePanel() {
   }
 
   async function confirmCapitalizeProfit(partner: Partner, amount: number) {
-    const ok = await confirm({ title: `¿Pasar ${money(amount)} de la ganancia de ${partner.name} a su capital?`, message: 'Lo que se le debe se suma a lo que invirtió. No se le entrega dinero y «Su dinero ahora» no cambia.', confirmLabel: 'Pasar a capital' })
+    const ok = await confirm({ title: `¿Pasar ${money(amount)} de la ganancia de ${partner.name} a su capital?`, message: 'Deja de ser ganancia suya y pasa a ser dinero para comprar mercancía. No se le entrega nada y todo su dinero junto sigue siendo el mismo.', confirmLabel: 'Pasar a capital' })
     if (!ok) return
     await withBusy(async () => {
       try {

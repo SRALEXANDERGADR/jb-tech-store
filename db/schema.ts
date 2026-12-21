@@ -1,3 +1,4 @@
+import type { AporteLote, Origen } from '../src/lib/dinero'
 import { pgTable, serial, text, integer, boolean, timestamp, jsonb } from 'drizzle-orm/pg-core'
 import type { ProductVariant } from '../src/lib/variants'
 
@@ -93,7 +94,9 @@ export const orders = pgTable('orders', {
   // unidad). `partnerShares` = lo mismo pero por cada socio (lotes pagados
   // con el dinero de un socio). Sin estos campos = todo salió del dinero
   // del negocio.
-  items: jsonb('items').notNull().$type<Array<{ id: number; name: string; price: number; quantity: number; cost: number; option?: string; warranty?: string; reinvCost?: number; reinvQty?: number; partnerShares?: Array<{ partnerId: number; qty: number; cost: number }> }>>(),
+  // `sources` = de qué lotes salieron las unidades y cuánto había puesto cada
+  // caja en ellas (desde el 21-dic-2026). Si está, manda sobre lo anterior.
+  items: jsonb('items').notNull().$type<Array<{ id: number; name: string; price: number; quantity: number; cost: number; option?: string; warranty?: string; reinvCost?: number; reinvQty?: number; partnerShares?: Array<{ partnerId: number; qty: number; cost: number }>; sources?: Origen[] }>>(),
   // Descuento manual aplicado por el admin al negociar con el cliente
   // (en centavos). 0 = sin descuento. `total` ya sale con el descuento
   // restado — se recalcula en el servidor cada vez que se edita el pedido.
@@ -160,9 +163,14 @@ export const purchases = pgTable('purchases', {
   // Con qué dinero se pagó este lote: 'capital' (dinero del negocio) o
   // 'reinversion' (el dinero para reinvertir, que es de la dueña). Al
   // vender, lo que costó vuelve a esa misma caja. 'socio' = se pagó con el
-  // dinero de un socio (`partnerId`).
+  // capital de un socio (`partnerId`), 'ganancia' = con la ganancia que se le
+  // debe a ese socio, 'retirar' = con el dinero de la dueña de «Puedes
+  // retirar», 'mixto' = con varias cajas a la vez (ver `funding`).
   fund: text('fund').notNull().default('capital'),
   partnerId: integer('partner_id'),
+  // Solo en 'mixto': cuánto puso cada caja y cuánto de eso sigue sin vender
+  // (centavos). Los `amount` suman `totalCost`; los `left`, lo que queda.
+  funding: jsonb('funding').$type<AporteLote[]>(),
   quantity: integer('quantity').notNull(),
   unitCost: integer('unit_cost').notNull(), // centavos
   totalCost: integer('total_cost').notNull(), // centavos = quantity * unitCost

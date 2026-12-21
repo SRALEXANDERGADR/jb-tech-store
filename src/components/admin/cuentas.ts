@@ -3,7 +3,7 @@
 // pura: mismos datos, mismos números. Las fórmulas de Finanzas y Socios están
 // en src/lib/dinero.ts.
 import { tracksOptionStock } from '@/lib/variants'
-import { calcularDinero, costoDeLineas, repartirCompra } from '@/lib/dinero'
+import { aportesDelLote, cajaEnFrase, calcularDinero, costoDeLinea, costoDeLineas, revisarPago, socioDeCaja } from '@/lib/dinero'
 import { byFifo, cents, fundNameFor, linesOfPurchase, lotStatuses, money } from './modelo'
 import type {
   AdminData, CatalogFilter, ExpenseDraft, ExpenseSplit, FundChoice, LotStatus, Order, OrderFilter, Product, ProductDraft, Purchase, PurchaseDraft,
@@ -67,7 +67,7 @@ function ventasPorMes(paidOrders: Order[], meses: number): MesVentas[] {
     const mes = porClave.get(claveMes(new Date(order.createdAt)))
     if (!mes) continue
     mes.ventas += order.total
-    mes.ganancia += order.total - order.items.reduce((sum, item) => sum + item.cost * item.quantity, 0)
+    mes.ganancia += order.total - order.items.reduce((sum, item) => sum + costoDeLinea(item), 0)
     mes.pedidos += 1
   }
   return lista
@@ -113,7 +113,7 @@ export function derivar(data: AdminData, filtros: Filtros) {
     .filter((order) => `${order.orderNumber} ${order.customerName} ${order.phone}`.toLowerCase().includes(query.toLowerCase()))
     .filter((order) => matchesOrderFilter(order, orderFilter))
     .sort((a, b) => Number(isUnpaid(b)) - Number(isUnpaid(a)))
-  const filteredPurchases = data.purchases.filter((purchase) => `${purchase.productName} ${purchase.option} ${purchase.notes} ${purchase.fund === 'reinversion' ? 'reinversión reinversion' : ''} ${purchase.fund === 'socio' ? `socio ${partnerNames.get(purchase.partnerId ?? 0) ?? ''}` : ''}`.toLowerCase().includes(purchaseQuery.toLowerCase()))
+  const filteredPurchases = data.purchases.filter((purchase) => `${purchase.productName} ${purchase.option} ${purchase.notes} ${aportesDelLote(purchase).map(({ fund }) => `${fundNameFor(fund, partnerNames)} ${fund === 'reinversion' ? 'reinversión reinversion' : socioDeCaja(fund) ? 'socio' : ''}`).join(' ')}`.toLowerCase().includes(purchaseQuery.toLowerCase()))
   const filteredCustomers = data.customers.filter((customer) => `${customer.name} ${customer.phone} ${customer.email}`.toLowerCase().includes(query.toLowerCase()))
   const pendingOrders = data.orders.filter((order) => order.status === 'Pendiente').length
   const outOfStock = data.products.filter((product) => product.stock === 0).length
@@ -160,7 +160,12 @@ export function derivar(data: AdminData, filtros: Filtros) {
   // Si pide más de lo que hay en «Puedes retirar», no se deja guardar y se le
   // dice cuánto falta. El dinero del socio nunca se toca.
   const parteSociosQueda = partnerStats.reduce((sum, stat) => sum + Math.max(0, stat.restante), 0)
-  const loTuyo = disponibleRetirar - parteSociosQueda
+  // Lo que puso «Puedes retirar» en mercancía sin vender puede venir de esa
+  // parte: no es un retiro (vuelve al vender), así que no se anota en Socios.
+  const enMercancia = Math.max(0, dinero.gastadoRetirar - dinero.recuperadoRetirar)
+  const sinAnotar = Math.max(0, parteSociosQueda - disponibleRetirar - enMercancia)
+  const parteSociosLibre = sinAnotar > 0 ? parteSociosQueda : Math.max(0, Math.min(parteSociosQueda, disponibleRetirar))
+  const loTuyo = disponibleRetirar - parteSociosLibre
   const partnersWithShare = partnerStats.filter((stat) => stat.restante > 0).sort((a, b) => b.restante - a.restante)
   const expenseSplit: ExpenseSplit | null = (() => {
     if (!editingExpense || editingExpense.type !== 'personal') return null
@@ -175,12 +180,15 @@ export function derivar(data: AdminData, filtros: Filtros) {
     const blocked = fromPartnerShare > 0 && partnerLeft < 0 ? `De la parte de socios (${partner?.partner.name ?? 'un socio'}) solo quedan ${money(partner?.restante ?? 0)}. Saca menos o haz dos retiros.` : ''
     return { own, fromPartner: fromPartnerShare, short, total: disponibleRetirar, partnerId: partner?.partner.id ?? 0, partnerName: partner?.partner.name ?? '', partnerLeft, blocked }
   })()
-  // Retiros de antes de esta regla: ya usaron parte de «Te toca a ti» (lo tuyo
-  // quedó en negativo) pero en Socios no se restó. Un botón lo anota.
-  const sinAnotar = loTuyo < 0 ? -loTuyo : 0
+  // `sinAnotar` son retiros de antes de esta regla: ya usaron parte de «Te toca
+  // a ti» (lo tuyo quedó en negativo) pero en Socios no se restó. Un botón lo anota.
   const coverPartner = partnersWithShare[0]
   const fundBalance = saldo
   const fundName = (fund: FundChoice) => fundNameFor(fund, partnerNames)
+  /** La caja dentro de una frase: «el capital de Ana». */
+  const fundPhrase = (fund: FundChoice) => cajaEnFrase(fund, partnerNames.get(socioDeCaja(fund)))
+  // Los dineros con los que se puede comprar, en el orden en que se enseñan.
+  const purchaseFunds: FundChoice[] = ['capital', 'reinversion', 'retirar', ...activePartners.flatMap((stat) => [`socio:${stat.partner.id}`, `ganancia:${stat.partner.id}`])]
   const inventoryValue = data.purchases.reduce((sum, purchase) => sum + purchase.remainingQuantity * purchase.unitCost, 0)
 
   // ─── Datos para los formularios abiertos ───
@@ -188,14 +196,13 @@ export function derivar(data: AdminData, filtros: Filtros) {
   const purchaseTracking = purchaseProduct ? tracksOptionStock(purchaseProduct) : false
   const purchaseLines = editingPurchase ? linesOfPurchase(editingPurchase) : []
   const purchaseTotal = costoDeLineas(purchaseLines)
-  // Con qué cajas se paga: la elegida primero y, si no alcanza, las marcadas
-  // en «Completar con». Es lo mismo que se manda a guardar.
-  const purchaseFunds = editingPurchase
-    ? [editingPurchase.fund, ...editingPurchase.extraFunds.filter((fund) => fund !== editingPurchase.fund && saldo(fund) > 0)].map((fund) => ({ fund, saldo: saldo(fund) }))
-    : []
-  const purchasePlan = repartirCompra(purchaseLines, purchaseFunds)
-  // Lo que falta sumando las cajas elegidas (0 si el dinero alcanza).
-  const purchaseShort = Math.max(0, purchaseTotal - purchaseFunds.reduce((sum, fund) => sum + Math.max(0, fund.saldo), 0))
+  // Con qué se paga: un solo dinero, o lo que se escribió en cada uno. Es lo
+  // mismo que se manda a guardar.
+  const purchaseParts = !editingPurchase ? []
+    : editingPurchase.several ? purchaseFunds.map((fund) => ({ fund, amount: Math.max(0, cents(editingPurchase.amounts[fund] ?? '')), saldo: saldo(fund) })).filter((part) => part.amount > 0)
+    : [{ fund: editingPurchase.fund, amount: purchaseTotal, saldo: saldo(editingPurchase.fund) }]
+  const purchaseCheck = revisarPago(purchaseTotal, purchaseParts)
+  const purchaseReady = purchaseCheck.faltan === 0 && purchaseCheck.sobran === 0 && !purchaseCheck.excedidas.length
   const lotsProduct = lotsProductId ? productById.get(lotsProductId) : undefined
   const lotsOfProduct = lotsProduct ? [...(lotsByProduct.get(lotsProduct.id) ?? [])].sort(byFifo) : []
   const editingSum = editing ? editing.options.reduce((sum, option) => sum + Math.max(0, Math.round(Number(option.stock || 0))), 0) : 0
@@ -212,8 +219,8 @@ export function derivar(data: AdminData, filtros: Filtros) {
     pendingOrders, outOfStock, lowStock, porCobrarOrders, porCobrar,
     uncostedProducts, uncostedIds, matchesCatalogFilter, catalogProducts, trashTotal,
     ...dinero, sacadoSocios, sociosConParte, deCualSocio, cambioPorcentaje, textoReinvertir, textoParaTi,
-    activePartners, parteSociosQueda, loTuyo, partnersWithShare, expenseSplit, sinAnotar, coverPartner, fundBalance, fundName, inventoryValue,
-    purchaseProduct, purchaseTracking, purchaseLines, purchaseTotal, purchasePlan, purchaseShort, lotsProduct, lotsOfProduct, editingSum, editingOriginal,
+    activePartners, parteSociosQueda: parteSociosLibre, loTuyo, partnersWithShare, expenseSplit, sinAnotar, coverPartner, fundBalance, fundName, fundPhrase, purchaseFunds, inventoryValue,
+    purchaseProduct, purchaseTracking, purchaseLines, purchaseTotal, purchaseParts, purchaseCheck, purchaseReady, lotsProduct, lotsOfProduct, editingSum, editingOriginal,
     ventasDiarias, ventasMensuales, masVendidos,
   }
 }

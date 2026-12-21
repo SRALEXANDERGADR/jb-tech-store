@@ -9,3 +9,6 @@ ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "request_key" text NOT NULL DEF
 ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "to_capital" boolean NOT NULL DEFAULT false;
 -- % de reinversión con el que ya se repartió este pedido (NULL = el actual).
 ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "reinvest_percent" integer;
+-- Lote pagado con varias cajas: cuánto puso cada una y cuánto sigue sin vender
+-- (NULL = lo pagó una sola, la de `fund`).
+ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "funding" jsonb;

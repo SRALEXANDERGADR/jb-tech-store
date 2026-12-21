@@ -49,8 +49,10 @@ export function Socios({ ctx }: { ctx: Ctx }) {
                     <div><dt>Ganó (el {stat.partner.percent}%)</dt><dd className="num">{money(stat.parteSocio)}</dd></div>
                     <div><dt>Ya se le entregó</dt><dd className="num">{money(stat.entregado)}</dd></div>
                     {stat.pasadoACapital > 0 && <div><dt>Pasó a su capital</dt><dd className="num">{money(stat.pasadoACapital)}</dd></div>}
-                    {stat.pagado > stat.parteSocio && <div><dt>De eso, salió de su dinero</dt><dd className="num">{money(stat.pagado - stat.parteSocio)}</dd></div>}
+                    {stat.enCompras !== 0 && <div><dt>Puesta en mercancía</dt><dd className="num">{money(stat.enCompras)}</dd></div>}
+                    {stat.deMas > 0 && <div><dt>De más, salió de su capital</dt><dd className="num">{money(stat.deMas)}</dd></div>}
                   </dl>
+                  {stat.adelantado > 0 && <p className="adm-muted">De lo que le toca, {money(stat.adelantado)} están en mercancía que se compró «con su dinero» antes de separar su capital. Ahora mismo hay {money(stat.gananciaLibre)} para entregarle o para comprar.</p>}
                 </div>
                 <div className="adm-side-card">
                   <h4><i aria-hidden="true" />Te toca a ti</h4>
@@ -64,24 +66,23 @@ export function Socios({ ctx }: { ctx: Ctx }) {
             </section>
 
             <section className="adm-partner-part" aria-label={`Dinero de ${stat.partner.name}`}>
-              <div className="adm-partner-gain"><h3>Su dinero ahora</h3><strong className={`num ${stat.caja < 0 ? 'is-negative' : ''}`}>{money(stat.caja)}</strong></div>
-              <p className="adm-muted">{stat.mercancia > 0 ? <>Además tiene {money(stat.mercancia)} en mercancía sin vender: en total serían {money(stat.caja + stat.mercancia)}.</> : 'No tiene mercancía sin vender.'}</p>
+              <div className="adm-partner-gain"><h3>Su capital para comprar</h3><strong className={`num ${stat.capitalLibre < 0 ? 'is-negative' : ''}`}>{money(stat.capitalLibre)}</strong></div>
+              <p className="adm-muted">Con su ganancia ({money(stat.gananciaLibre)}), todo su dinero ahora es {money(stat.caja)}. {stat.mercancia > 0 ? <>Además tiene {money(stat.mercancia)} en mercancía sin vender.</> : 'No tiene mercancía sin vender.'}</p>
               <details className="adm-box-more">
                 <summary>De dónde sale<ChevronDown size={16} aria-hidden="true" /></summary>
-                <Desglose total="Su dinero ahora" value={stat.caja} renglones={[
-                  { label: 'Lo que invirtió', value: stat.partner.capital },
-                  { label: 'Volvió al vender su mercancía', value: stat.recuperado },
-                  { label: 'Su parte de la ganancia', value: stat.parteSocio },
-                  { label: 'Compras con su dinero', value: stat.gastado, resta: true },
-                  { label: 'Lo que ya se le entregó', value: stat.entregado, resta: true },
-                  ...(stat.pasadoACapital > 0 ? [{ label: 'Ganancia que ya está en lo que invirtió', value: stat.pasadoACapital, resta: true }] : []),
+                <Desglose total="Su capital para comprar" value={stat.capitalLibre} renglones={[
+                  { label: stat.pasadoACapital > 0 ? 'Lo que invirtió, con la ganancia que dejó aquí' : 'Lo que invirtió', value: stat.partner.capital },
+                  { label: 'Volvió al vender su mercancía', value: stat.recuperadoCapital },
+                  { label: 'Compras con su capital', value: stat.gastadoCapital, resta: true },
+                  ...(stat.adelantado > 0 ? [{ label: 'De esas compras, lo que puso su ganancia', value: stat.adelantado }] : []),
+                  ...(stat.deMas > 0 ? [{ label: 'Lo que se le entregó de más de su ganancia', value: stat.deMas, resta: true }] : []),
                 ]} />
               </details>
             </section>
 
             <div className="adm-partner-actions">
               <button type="button" className="btn btn-primary" onClick={() => openExpense({ type: 'socio', description: `Pago a ${stat.partner.name}`, amount: '', partnerId: String(stat.partner.id) })}><Wallet size={17} aria-hidden="true" />Registrar pago</button>
-              <button type="button" className="btn btn-secondary" onClick={() => openPurchase(undefined, `socio:${stat.partner.id}`)}><ShoppingBag size={17} aria-hidden="true" />Comprar con su dinero</button>
+              <button type="button" className="btn btn-secondary" onClick={() => openPurchase(undefined, `socio:${stat.partner.id}`)}><ShoppingBag size={17} aria-hidden="true" />Comprar con su capital</button>
               {stat.leQueda > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => confirmCapitalizeProfit(stat.partner, stat.leQueda)}><RotateCcw size={17} aria-hidden="true" />Pasar ganancia a capital</button>}
             </div>
 
@@ -96,10 +97,10 @@ export function Socios({ ctx }: { ctx: Ctx }) {
       {activePartners.length > 0 && (
         <Plegable title="Cómo funciona el dinero de los socios">
           <div className="adm-rules">
-            <div><h3>Le toca a tu socio</h3><p>Es lo que todavía se le debe de su ganancia. Baja cada vez que registras un pago. Si se le entrega más que su ganancia, lo demás sale de «Su dinero ahora».</p></div>
-            <div><h3>Pasar ganancia a capital</h3><p>En vez de entregarle su ganancia, se suma a lo que invirtió. «Su dinero ahora» no cambia. Se puede deshacer borrando ese movimiento en Finanzas, en «Gastos».</p></div>
+            <div><h3>Le toca a tu socio</h3><p>Es lo que todavía se le debe de su ganancia. Baja cuando registras un pago, cuando la pasas a su capital o cuando la usas para comprar (y vuelve al vender). Si se le entrega más que su ganancia, lo demás sale de su capital.</p></div>
+            <div><h3>Pasar ganancia a capital</h3><p>En vez de entregarle su ganancia, se suma a lo que invirtió y queda para comprar mercancía. Todo su dinero junto no cambia. Se puede deshacer borrando ese movimiento en Finanzas, en «Gastos».</p></div>
             <div><h3>Te toca a ti</h3><p>Es tu parte, y ya está sumada en tu «Puedes retirar». Si en Finanzas sacas más de lo tuyo, lo que falta se resta de aquí. El dinero de tu socio no se toca.</p></div>
-            <div><h3>Su dinero ahora</h3><p>Es lo que invirtió, menos lo que se compró con eso, más lo que volvió al vender, más su parte de la ganancia, menos lo que ya se le entregó. La ganancia que pasó a su capital se cuenta una sola vez.</p></div>
+            <div><h3>Su capital para comprar</h3><p>Es lo que invirtió, menos lo que se compró con eso, más lo que volvió al vender. Su ganancia va aparte: en «Reponer» eliges si pagas con su capital, con su ganancia o con un poco de cada uno.</p></div>
           </div>
         </Plegable>
       )}

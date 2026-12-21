@@ -14,7 +14,7 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
     data, busy, goTab, openSale, openPurchase, openExpense, confirmCoverWithPartner, confirmDeletePurchase, confirmDeleteExpense, handleSaveFinanceSettings,
     sinAnotar, coverPartner, deCualSocio, capitalDisponible, dineroReinvertir, disponibleRetirar, sociosConParte, loTuyo, parteSociosQueda, reinvestPercent, cambioPorcentaje, textoReinvertir, textoParaTi, gananciaPropia,
     gananciaBruta, reinversion, gananciaSocios, parteDuenaSocios, paraTi, inventoryValue, porCobrar, porCobrarOrders, uncostedProducts, activePartners, partnerStats,
-    ingresos, costoVentas, gananciaNegocio, capitalInicial, gastadoCapital, recuperadoCapital, gastosNegocio, gastadoReinv, recuperadoReinv, gastosPersonales, sacadoSocios,
+    ingresos, costoVentas, gananciaNegocio, capitalInicial, gastadoCapital, recuperadoCapital, gastosNegocio, gastadoReinv, recuperadoReinv, gastadoRetirar, recuperadoRetirar, gastosPersonales, sacadoSocios,
     financeView, setFinanceView, purchaseQuery, setPurchaseQuery, purchaseLimit, setPurchaseLimit, filteredPurchases, partnerNames, statusById, productById,
     expenseLimit, setExpenseLimit, financeSettings, setFinanceSettings, ventasMensuales,
   } = ctx
@@ -57,9 +57,10 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
           <h3>De dónde sale</h3>
           <Desglose total="Puedes retirar" value={disponibleRetirar} renglones={[
             { label: cambioPorcentaje ? `Tu parte de la ganancia del negocio (${textoParaTi})` : `Tu ${100 - reinvestPercent}% de la ganancia del negocio`, value: paraTi },
-            ...(gananciaPropia !== 0 ? [{ label: 'Ganancia de tu dinero para reinvertir', value: gananciaPropia }] : []),
+            ...(gananciaPropia !== 0 ? [{ label: gastadoRetirar > 0 ? 'Ganancia de lo que compraste con tu dinero' : 'Ganancia de tu dinero para reinvertir', value: gananciaPropia }] : []),
             ...(partnerStats.length > 0 ? [{ label: 'Tu parte de la ganancia con socios', value: parteDuenaSocios }] : []),
             { label: 'Tus retiros y gastos personales', value: gastosPersonales, resta: true },
+            ...(gastadoRetirar > 0 ? [{ label: 'Lo que pusiste en compras', value: gastadoRetirar, resta: true }, { label: 'Volvió al vender esa mercancía', value: recuperadoRetirar }] : []),
           ]} />
         </div>
       </section>
@@ -112,7 +113,7 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
             {activePartners.map((stat) => (
               <li className="adm-row" key={stat.partner.id}>
                 <span className="adm-avatar" aria-hidden="true">{stat.partner.name.trim().charAt(0).toUpperCase()}</span>
-                <div className="adm-row-text"><strong>{stat.partner.name}</strong><span>{stat.leQueda > 0 ? `Le debes ${money(stat.leQueda)} de su ganancia` : 'No le debes ganancia'}</span></div>
+                <div className="adm-row-text"><strong>{stat.partner.name}</strong><span>Para comprar {money(stat.capitalLibre)}. {stat.leQueda > 0 ? `Le debes ${money(stat.leQueda)} de su ganancia` : 'No le debes ganancia'}</span></div>
                 <span className="adm-row-end"><strong className="adm-row-money num">{money(stat.caja)}</strong><small className="adm-muted">Su dinero ahora</small></span>
               </li>
             ))}
@@ -137,7 +138,7 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
           <summary>De qué mercancía salió la ganancia<ChevronDown size={16} aria-hidden="true" /></summary>
           <Desglose total="Ganancia" value={gananciaBruta} renglones={[
             { label: 'Comprada con el dinero del negocio', value: gananciaNegocio },
-            { label: 'Comprada con tu dinero para reinvertir', value: gananciaPropia },
+            { label: gastadoRetirar > 0 ? 'Comprada con tu dinero (reinvertir o «Puedes retirar»)' : 'Comprada con tu dinero para reinvertir', value: gananciaPropia },
             ...(partnerStats.length > 0 ? [{ label: 'Comprada con el dinero de socios', value: gananciaSocios }] : []),
           ]} />
         </details>
@@ -150,9 +151,10 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
           <div><h3>Qué ventas cuentan</h3><p>Solo los pedidos «Pagado» que no estén cancelados.</p></div>
           <div><h3>Dinero del negocio</h3><p>Es el capital inicial, menos lo que compraste con él, más lo que vuelve al vender esa mercancía, menos los gastos del negocio.</p></div>
           <div><h3>Dinero para reinvertir</h3><p>Es {cambioPorcentaje ? <>la parte guardada de la ganancia del negocio (el {textoReinvertir}; lo nuevo, al {reinvestPercent}%)</> : <>el {reinvestPercent}% de la ganancia del negocio</>}, menos lo que compraste con él, más lo que vuelve al vender esa mercancía. Lo que ganes con esa mercancía es 100% tuyo y va directo a «Puedes retirar», sin repartirse.</p></div>
-          <div><h3>Puedes retirar</h3><p>Es {cambioPorcentaje ? <>tu parte de la ganancia del negocio (el {textoParaTi}; de lo nuevo, el {100 - reinvestPercent}%)</> : <>el {100 - reinvestPercent}% de la ganancia del negocio</>}, más la ganancia de tu dinero para reinvertir, más tu parte de lo que ganó la mercancía de tus socios, menos tus gastos personales.</p></div>
+          <div><h3>Puedes retirar</h3><p>Es {cambioPorcentaje ? <>tu parte de la ganancia del negocio (el {textoParaTi}; de lo nuevo, el {100 - reinvestPercent}%)</> : <>el {100 - reinvestPercent}% de la ganancia del negocio</>}, más la ganancia de tu dinero para reinvertir, más tu parte de lo que ganó la mercancía de tus socios, menos tus gastos personales. También lo puedes usar para comprar: al vender esa mercancía te vuelve lo que pusiste y su ganancia es 100% tuya.</p></div>
           <div><h3>Cuando sacas dinero</h3><p>Primero sale de lo tuyo. Si no alcanza, lo que falta sale de tu parte con socios («Te toca a ti» en Socios) y allí se resta. No es mitad y mitad. El dinero de tu socio no se toca. Si pides más de lo que hay, el panel no te deja y te dice cuánto falta.{sacadoSocios > 0 ? ` De tus retiros, ${money(sacadoSocios)} salieron de tu parte con socios.` : ''}</p></div>
-          {partnerStats.length > 0 && <div><h3>Mercancía de un socio</h3><p>Lo que costó vuelve a la caja de ese socio, y la ganancia se divide entre él y tú según su porcentaje. No pasa por el dinero del negocio ni por la reinversión.</p></div>}
+          {partnerStats.length > 0 && <div><h3>Mercancía de un socio</h3><p>Lo que costó vuelve al dinero de ese socio que lo pagó (su capital o su ganancia), y lo ganado se divide entre los dos según su porcentaje. No pasa por el dinero del negocio ni por la reinversión.</p></div>}
+          <div><h3>Compras con varios dineros</h3><p>Al vender, a cada dinero le vuelve lo que puso. Lo ganado se reparte en proporción a lo que puso cada uno, y cada parte sigue la regla de ese dinero.</p></div>
         </div>
       </Plegable>
 
@@ -170,7 +172,7 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
           {filteredPurchases.length ? (
             <div className="adm-lots">
               {filteredPurchases.slice(0, purchaseLimit).map((purchase) => (
-                <LotRow key={purchase.id} lot={purchase} partnerName={partnerNames.get(purchase.partnerId ?? 0)} status={statusById.get(purchase.id) ?? 'espera'} showProduct general={!purchase.option && Boolean(productById.get(purchase.productId)?.optionStock)} busy={busy} onDelete={() => confirmDeletePurchase(purchase)} />
+                <LotRow key={purchase.id} lot={purchase} partnerNames={partnerNames} status={statusById.get(purchase.id) ?? 'espera'} showProduct general={!purchase.option && Boolean(productById.get(purchase.productId)?.optionStock)} busy={busy} onDelete={() => confirmDeletePurchase(purchase)} />
               ))}
             </div>
           ) : (

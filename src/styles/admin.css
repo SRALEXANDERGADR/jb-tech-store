@@ -712,6 +712,10 @@
 .adm-choice em.is-negative { color: var(--peligro-texto); }
 .adm-choice.is-active { border-color: var(--azul); box-shadow: inset 0 0 0 1px var(--azul); background: var(--azul-velo); }
 .adm-choice:focus-within { box-shadow: var(--foco); }
+/* Pagar con varios dineros: el nombre a la izquierda y cuánto sale a la derecha. */
+.adm-choice-amount { display: grid; grid-template-columns: minmax(0, 1fr) 128px; align-items: center; cursor: default; }
+.adm-choice-amount .input { width: 100%; height: 44px; margin: 0; }
+.adm-choice-amount .adm-link { grid-column: 1 / -1; justify-self: start; min-height: 28px; font-size: var(--t-13); }
 
 /* Cantidad y costo por opción. */
 .adm-restock { border: 1px solid var(--linea); border-radius: var(--r-14); overflow: hidden; }

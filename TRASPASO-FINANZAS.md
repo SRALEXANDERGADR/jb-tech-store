@@ -20,16 +20,28 @@ Estado: **corregido, probado en local y sin publicar.** Publicar necesita la aut
 - Cancelar una venta anterior al cambio de % descuadraba «Puedes retirar» (llegaba a -RD$700).
 - Al reponer un producto agotado no se actualizaba su costo actual.
 
-## Pendiente
-- **Pregunta para Ale:** ¿«Puedes retirar» debe poder usarse para completar una compra? Hoy no está entre las opciones.
-- Una unidad no se puede pagar entre dos cajas: un teléfono de RD$5,000 no se compra con RD$3,000 de una y RD$2,000 de otra.
-- Al publicar, si alguna caja real está en negativo, no se podrá comprar con ella hasta que tenga dinero. Conviene mirar los saldos antes.
+## Segunda entrega (mismo día): fondos separados
+- **Compras:** se puede pagar con cinco dineros distintos (negocio, reinvertir, «Puedes retirar», capital del socio y ganancia del socio), eligiendo cuánto sale de cada uno, también en una sola unidad. Al vender, cancelar, corregir o borrar, cada uno recupera lo suyo.
+- **Ganancia del socio a su capital:** 5,000 y 3,050 pasan a 8,050 y 0. Sube lo disponible para comprar y el total no cambia.
+- **% de reinversión:** el error está reproducido. En la versión publicada, con RD$12,000 de ganancia ya gastada, pasar de 0% a 25% hace aparecer RD$3,000 para reinvertir (y deja «Puedes retirar» en -RD$3,000). Con el cambio, no se mueve nada.
+- **Saldos:** gastos, retiros, pagos a socios y cambios de capital tampoco pueden dejar una caja en negativo.
+- Base de datos: una columna más, `purchases.funding`. Se crea sola.
+
+## Decisiones pendientes
+- **¿Cómo se reparte la ganancia de una compra pagada entre varios?** Hoy: en proporción a lo que puso cada uno, y cada parte con la regla vigente de ese dinero. No estaba definido por la clienta.
+- Los saldos reales se miraron solo en modo lectura. Hay diferencias de antes que se le informaron a Ale en el chat (no se escriben aquí: este repositorio es público). No se corrigió nada. Conviene resolverlas antes de publicar.
+
+## Límites conocidos
 - Los cambios de % hechos antes de publicar no se reconstruyen.
-- No se ha probado contra Neon ni con datos reales.
+- Cambiar el % de un socio vuelve a calcular toda su historia (ya era así).
+- Si se vuelve a la versión anterior después de registrar compras repartidas, esa versión las contaría como dinero del negocio.
+- No se ha probado contra Neon: solo con la base inventada.
 
 ## Probado en local (datos inventados)
-- Compilación, `npx tsc --noEmit` y `node demo/probar.mjs` completo, ya con `main` unido.
-- Revisión con capturas de Finanzas, Socios y «Reponer» en teléfono, tableta y computadora.
-- El capital inventado subió a RD$260,000: antes el negocio salía en -RD$38,575 y el panel, con razón, no dejaba comprar.
+- Compilación, `npx tsc --noEmit` y `node demo/probar.mjs` completo: 388 de 388.
+- 20,000 negocios al azar con datos de antes: las cuentas dan lo mismo que la versión publicada.
+- 16,000 operaciones al azar (comprar, vender, cancelar, corregir): no aparece ni se pierde un centavo.
+- Una base sin la columna nueva: se creó sola al abrir la tienda.
+- Capturas de Finanzas, Socios y «Reponer» en teléfono, tableta y computadora.
 
 `package-lock.json` y `demo/package-lock.json` salen sin guardar en Git: los creó `npm install` y no se suben.

@@ -4,10 +4,10 @@
 import { Plus, ShoppingBag, X } from 'lucide-react'
 import { Layer, LayerHead } from '@/components/ui'
 import { lightPhoto } from '@/lib/ancho'
-import { costoDeLineas, unidadesDeLineas } from '@/lib/dinero'
+import { socioDeCaja } from '@/lib/dinero'
 import { hasOwnPrice, optionPrice, optionStock, parseOptions, tracksOptionStock } from '@/lib/variants'
 import type { Ctx } from './contexto'
-import { cents, emptySaleLine, firstSellableOption, lotStatuses, money, nextLotFor, purchaseDraftFor, shortDate } from './modelo'
+import { cents, emptySaleLine, enLista, firstSellableOption, lotStatuses, money, nextLotFor, purchaseDraftFor, shortDate } from './modelo'
 import type { CustomerDraft, ExpenseDraft, ExpenseType, OrderDraft, OrderItem, PartnerDraft, SaleDraft } from './modelo'
 import { Aviso, Campo, Formulario, LotRow, useLast } from './piezas'
 
@@ -82,22 +82,32 @@ export function FormPedido({ ctx }: { ctx: Ctx }) {
 }
 
 export function FormCompra({ ctx }: { ctx: Ctx }) {
-  const { data, setEditingPurchase, updatePurchaseLine, handleSavePurchase, productById, purchaseProduct, purchaseTracking, purchaseLines, purchaseTotal, purchasePlan, purchaseShort, activePartners, fundBalance, fundName, busy, error } = ctx
+  const { data, setEditingPurchase, updatePurchaseLine, handleSavePurchase, productById, purchaseProduct, purchaseTracking, purchaseLines, purchaseTotal, purchaseParts, purchaseCheck, purchaseReady, purchaseFunds, partnerNames, fundBalance, fundName, fundPhrase, busy, error } = ctx
   const draft = useLast(ctx.editingPurchase)
   const product = draft ? productById.get(Number(draft.productId)) : undefined
   const tracking = ctx.editingPurchase ? purchaseTracking : product ? tracksOptionStock(product) : false
   const shown = ctx.editingPurchase ? purchaseProduct : product
-  const funds = ['capital', 'reinversion', ...activePartners.map((stat) => `socio:${stat.partner.id}`)]
-  const noAlcanza = Boolean(draft) && purchaseTotal > Math.max(0, fundBalance(draft?.fund ?? 'capital'))
-  const otherFunds = funds.filter((fund) => fund !== draft?.fund && fundBalance(fund) > 0)
-  const fundLabel = (fund: string) => fundName(fund).replace(/^Dinero/, 'dinero')
-  const toggleExtra = (fund: string) => setEditingPurchase((current) => current && { ...current, extraFunds: current.extraFunds.includes(fund) ? current.extraFunds.filter((item) => item !== fund) : [...current.extraFunds, fund] })
+  const { faltan, sobran, excedidas } = purchaseCheck
+  const hint = (fund: string) => fund === 'capital' ? 'Con lo que empezó el negocio'
+    : fund === 'reinversion' ? 'Lo que guardas de la ganancia para comprar más'
+    : fund === 'retirar' ? 'Tu dinero personal'
+    : fund.startsWith('socio:') ? 'Lo que puso para comprar mercancía'
+    : 'Lo que se le debe de su ganancia'
+  const setAmount = (fund: string, amount: string) => setEditingPurchase((current) => current && { ...current, amounts: { ...current.amounts, [fund]: amount } })
+  /** Pasa a pagar con varios: lo ya elegido pone todo lo que tiene. */
+  const usarVarios = () => setEditingPurchase((current) => {
+    if (!current) return current
+    const amount = Math.min(purchaseTotal, Math.max(0, fundBalance(current.fund)))
+    return { ...current, several: true, amounts: amount > 0 ? { [current.fund]: String(amount / 100) } : {} }
+  })
+  const deSocio = (draft?.several ? purchaseParts.map((part) => part.fund) : [draft?.fund ?? '']).filter((fund) => socioDeCaja(fund))
+  const nombresSocios = [...new Set(deSocio.map((fund) => partnerNames.get(socioDeCaja(fund)) ?? 'tu socio'))]
   return (
-    <Formulario open={Boolean(ctx.editingPurchase)} title="Reponer (registrar compra)" subtitle="Cada compra queda como un lote con su propio costo." onClose={() => setEditingPurchase(null)} onSubmit={(event) => handleSavePurchase(event, { lines: purchaseLines, ...purchasePlan })} busy={busy} submitLabel="Registrar compra" submitDisabled={!draft?.productId || purchasePlan.faltan > 0} error={ctx.editingPurchase ? error : ''}>
+    <Formulario open={Boolean(ctx.editingPurchase)} title="Reponer (registrar compra)" subtitle="Cada compra queda como un lote con su propio costo." onClose={() => setEditingPurchase(null)} onSubmit={(event) => handleSavePurchase(event, { lines: purchaseLines, funds: purchaseParts, ready: purchaseReady })} busy={busy} submitLabel="Registrar compra" submitDisabled={!draft?.productId || !purchaseReady} error={ctx.editingPurchase ? error : ''}>
       {draft && <>
-        <p className="adm-form-intro">Pon cuántas compraste y a cuánto te salió cada una. Se suma a la existencia y se saca del dinero que elijas abajo.</p>
+        <p className="adm-form-intro">Pon cuántas compraste y a cuánto te salió cada una. Se suma a la existencia y se saca del dinero que elijas abajo: puede ser de uno solo o un poco de cada uno.</p>
         <Campo label="Producto">
-          <select className="select" required value={draft.productId} onChange={(event) => setEditingPurchase((current) => current && { ...purchaseDraftFor(productById.get(Number(event.target.value))), notes: current.notes, fund: current.fund })}>
+          <select className="select" required value={draft.productId} onChange={(event) => setEditingPurchase((current) => current && { ...purchaseDraftFor(productById.get(Number(event.target.value))), notes: current.notes, fund: current.fund, several: current.several, amounts: current.amounts })}>
             <option value="" disabled>Selecciona un producto</option>
             {[...data.products].sort((a, b) => a.name.localeCompare(b.name)).map((item) => <option key={item.id} value={item.id}>{item.name} (hay {item.stock})</option>)}
           </select>
@@ -136,49 +146,50 @@ export function FormCompra({ ctx }: { ctx: Ctx }) {
 
         <fieldset className="adm-fieldset">
           <legend>¿Con qué dinero?</legend>
-          <div className="adm-choices" role="radiogroup" aria-label="¿Con qué dinero?">
-            {funds.map((fund) => {
-              const balance = fundBalance(fund)
-              const left = balance - purchaseTotal
-              return (
-                <label key={fund} className={`adm-choice ${draft.fund === fund ? 'is-active' : ''}`}>
-                  <input type="radio" name="purchase-fund" value={fund} checked={draft.fund === fund} onChange={() => setEditingPurchase((current) => current && { ...current, fund, extraFunds: [] })} />
-                  <span><b>{fundName(fund)}</b><small className="num">Hay {money(balance)}{purchaseTotal > 0 && !draft.extraFunds.length && (left < 0 ? <> · <em className="is-negative">no alcanza</em></> : <> · después quedan <em>{money(left)}</em></>)}</small></span>
-                </label>
-              )
-            })}
-          </div>
-          {draft.fund.startsWith('socio:') && <p className="field-hint">Cuando se venda, lo que costó vuelve al {fundLabel(draft.fund)} y la ganancia se divide entre los dos.</p>}
+          {draft.several ? <>
+            <p className="field-hint">Escribe cuánto sale de cada uno. Deja en blanco los que no uses.</p>
+            <div className="adm-choices">
+              {purchaseFunds.map((fund) => {
+                const amount = cents(draft.amounts[fund] ?? '')
+                const balance = fundBalance(fund)
+                const cabe = Math.min(faltan, balance - amount)
+                return (
+                  <div key={fund} className={`adm-choice adm-choice-amount ${amount > 0 ? 'is-active' : ''}`}>
+                    <span><b>{fundName(fund)}</b><small className="num">Hay {money(balance)}{amount > balance ? <> · <em className="is-negative">no alcanza</em></> : amount > 0 ? <> · después quedan <em>{money(balance - amount)}</em></> : ''}</small></span>
+                    <input className="input num" type="number" inputMode="decimal" min={0} step="0.01" placeholder="0" disabled={balance <= 0 && !amount} value={draft.amounts[fund] ?? ''} onChange={(event) => setAmount(fund, event.target.value)} aria-label={`${fundName(fund)}: cuánto sale de aquí (RD$)`} />
+                    {cabe > 0 && <button type="button" className="adm-link" onClick={() => setAmount(fund, String((amount + cabe) / 100))}>Poner {money(cabe)} aquí</button>}
+                  </div>
+                )
+              })}
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingPurchase((current) => current && { ...current, several: false, amounts: {}, fund: purchaseParts[0]?.fund ?? current.fund })}>Pagar con un solo dinero</button>
+            <p className="field-hint">Al vender, a cada uno le vuelve lo que puso, aunque sea parte de una misma unidad.</p>
+          </> : <>
+            <div className="adm-choices" role="radiogroup" aria-label="¿Con qué dinero?">
+              {purchaseFunds.map((fund) => {
+                const balance = fundBalance(fund)
+                const left = balance - purchaseTotal
+                return (
+                  <label key={fund} className={`adm-choice ${draft.fund === fund ? 'is-active' : ''}`}>
+                    <input type="radio" name="purchase-fund" value={fund} checked={draft.fund === fund} onChange={() => setEditingPurchase((current) => current && { ...current, fund })} />
+                    <span><b>{fundName(fund)}</b><small>{hint(fund)}</small><small className="num">Hay {money(balance)}{purchaseTotal > 0 && (left < 0 ? <> · <em className="is-negative">no alcanza</em></> : <> · después quedan <em>{money(left)}</em></>)}</small></span>
+                  </label>
+                )
+              })}
+            </div>
+            <button type="button" className="btn btn-secondary" disabled={purchaseTotal <= 0} onClick={usarVarios}><Plus size={18} aria-hidden="true" />Pagar con varios dineros</button>
+          </>}
+          {nombresSocios.length > 0 && <p className="field-hint">Lo que se gane con la parte de {enLista(nombresSocios)} se divide entre los dos, según su porcentaje.</p>}
         </fieldset>
 
-        {noAlcanza && <>
-          <Aviso tone="info">No alcanza solo con el {fundLabel(draft.fund)}: faltan {money(purchaseTotal - Math.max(0, fundBalance(draft.fund)))}.</Aviso>
-          {otherFunds.length > 0 && <fieldset className="adm-fieldset">
-            <legend>Completar con</legend>
-            <div className="adm-choices">
-              {otherFunds.map((fund) => (
-                <label key={fund} className={`adm-choice ${draft.extraFunds.includes(fund) ? 'is-active' : ''}`}>
-                  <input type="checkbox" checked={draft.extraFunds.includes(fund)} onChange={() => toggleExtra(fund)} />
-                  <span><b>{fundName(fund)}</b><small className="num">Hay {money(fundBalance(fund))}</small></span>
-                </label>
-              ))}
-            </div>
-            <p className="field-hint">Cada unidad se paga completa con una sola caja. Al venderla, lo que costó vuelve a esa caja.</p>
-          </fieldset>}
-        </>}
         {purchaseTotal > 0 && <dl className="adm-sum">
-          {noAlcanza && purchasePlan.partes.map((parte) => {
-            const units = unidadesDeLineas(parte.lines)
-            return <div key={parte.fund}><dt>{fundName(parte.fund)} ({units} {units === 1 ? 'unidad' : 'unidades'})</dt><dd className="num">{money(costoDeLineas(parte.lines))}</dd></div>
-          })}
+          {draft.several && purchaseParts.map((part) => <div key={part.fund}><dt>{fundName(part.fund)}</dt><dd className="num">{money(part.amount)}</dd></div>)}
           <div className="is-total"><dt>Total de la compra</dt><dd className="num">{money(purchaseTotal)}</dd></div>
         </dl>}
-        {purchasePlan.faltan > 0 && <Aviso tone="warning">
-          {purchaseShort > 0
-            ? <>Faltan {money(purchaseShort)} para pagar toda la compra. </>
-            : <>El dinero junto alcanza, pero {purchasePlan.faltan === 1 ? 'queda 1 unidad que ninguna caja puede' : `quedan ${purchasePlan.faltan} unidades que ninguna caja puede`} pagar completa. </>}
-          {otherFunds.some((fund) => !draft.extraFunds.includes(fund)) ? 'Marca otra caja en «Completar con» o baja la cantidad.' : 'Baja la cantidad o revisa el dinero en Finanzas.'}
-        </Aviso>}
+        {faltan > 0 ? <Aviso tone="warning">Faltan {money(faltan)} para pagar la compra. Ponlos de otro dinero o baja la cantidad.</Aviso>
+          : sobran > 0 ? <Aviso tone="warning">Pusiste {money(sobran)} de más. Lo que sale de cada dinero tiene que sumar {money(purchaseTotal)}.</Aviso>
+          : excedidas.length > 0 ? <Aviso tone="warning">{excedidas.length === 1 ? <>En {fundPhrase(excedidas[0])} hay {money(fundBalance(excedidas[0]))}: no alcanza.</> : <>No alcanza en {enLista(excedidas.map(fundPhrase))}.</>} {draft.several ? 'Saca menos de ahí y ponlo de otro dinero.' : 'Elige otro, toca «Pagar con varios dineros» o baja la cantidad.'}</Aviso>
+          : null}
       </>}
     </Formulario>
   )
@@ -204,7 +215,7 @@ export function Lotes({ ctx }: { ctx: Ctx }) {
             return <>
               <p className="adm-form-intro">Cada venta sale primero de la compra más vieja que todavía tenga unidades (la que dice «Se vende ahora»). Cuando esa se acaba, sigue la próxima.</p>
               {next && <Aviso tone="info">La próxima venta sale a costo <b className="num">{money(next.unitCost)}</b> (compra del {shortDate(next.createdAt)}).</Aviso>}
-              <div className="adm-lots">{lots.map((lot) => <LotRow key={lot.id} lot={lot} partnerName={partnerNames.get(lot.partnerId ?? 0)} status={statuses.get(lot.id) ?? 'espera'} busy={busy} onDelete={() => confirmDeletePurchase(lot)} />)}</div>
+              <div className="adm-lots">{lots.map((lot) => <LotRow key={lot.id} lot={lot} partnerNames={partnerNames} status={statuses.get(lot.id) ?? 'espera'} busy={busy} onDelete={() => confirmDeletePurchase(lot)} />)}</div>
             </>
           }
           return <>
@@ -213,7 +224,7 @@ export function Lotes({ ctx }: { ctx: Ctx }) {
               <section className="adm-lots-group is-warning">
                 <h3>Compras sin opción asignada</h3>
                 <p className="field-hint">Son de antes de separar por opción: cualquier opción puede salir de aquí con este costo. Toca «Repartir entre opciones» y di cuántas son de cada una, así cada opción sale con su costo real.</p>
-                <div className="adm-lots">{general.filter((lot) => lot.remainingQuantity > 0).map((lot) => <LotRow key={lot.id} lot={lot} partnerName={partnerNames.get(lot.partnerId ?? 0)} status={statuses.get(lot.id) ?? 'espera'} general busy={busy} onDelete={() => confirmDeletePurchase(lot)} onSplit={() => { setError(''); setSplitDraft({ purchase: lot, parts: {} }) }} />)}</div>
+                <div className="adm-lots">{general.filter((lot) => lot.remainingQuantity > 0).map((lot) => <LotRow key={lot.id} lot={lot} partnerNames={partnerNames} status={statuses.get(lot.id) ?? 'espera'} general busy={busy} onDelete={() => confirmDeletePurchase(lot)} onSplit={() => { setError(''); setSplitDraft({ purchase: lot, parts: {} }) }} />)}</div>
               </section>
             )}
             {parseOptions(product.options).map((option) => {
@@ -223,7 +234,7 @@ export function Lotes({ ctx }: { ctx: Ctx }) {
                 <section className="adm-lots-group" key={option}>
                   <h3>{option} <small className="num">hay {optionStock(product, option)} · precio {money(optionPrice(product, option))}</small></h3>
                   {next ? <p className="adm-next-lot">La próxima venta sale a costo <b className="num">{money(next.unitCost)}</b>{next.option ? '' : ' (de una compra sin opción)'}.</p> : <p className="field-hint">Sin compras con unidades.</p>}
-                  {ofOption.length > 0 && <div className="adm-lots">{ofOption.map((lot) => <LotRow key={lot.id} lot={lot} partnerName={partnerNames.get(lot.partnerId ?? 0)} status={statuses.get(lot.id) ?? 'espera'} busy={busy} onDelete={() => confirmDeletePurchase(lot)} />)}</div>}
+                  {ofOption.length > 0 && <div className="adm-lots">{ofOption.map((lot) => <LotRow key={lot.id} lot={lot} partnerNames={partnerNames} status={statuses.get(lot.id) ?? 'espera'} busy={busy} onDelete={() => confirmDeletePurchase(lot)} />)}</div>}
                 </section>
               )
             })}
@@ -344,8 +355,12 @@ const TIPOS_DE_GASTO: Array<{ type: ExpenseType; label: string; hint: string }> 
 ]
 
 export function FormGasto({ ctx }: { ctx: Ctx }) {
-  const { data, setEditingExpense, handleSaveExpense, expenseSplit, disponibleRetirar, sociosConParte, loTuyo, parteSociosQueda, partnersWithShare, deCualSocio, busy, error } = ctx
+  const { data, setEditingExpense, handleSaveExpense, expenseSplit, disponibleRetirar, sociosConParte, loTuyo, parteSociosQueda, partnersWithShare, deCualSocio, capitalDisponible, partnerStats, busy, error } = ctx
   const draft = useLast(ctx.editingExpense)
+  // Un gasto del negocio o un pago a un socio tampoco puede pasar de lo que hay.
+  const socio = draft?.type === 'socio' ? partnerStats.find((stat) => String(stat.partner.id) === draft.partnerId) : undefined
+  const hay = draft?.type === 'negocio' ? capitalDisponible : socio?.caja
+  const noAlcanza = hay !== undefined && cents(draft?.amount ?? '') > hay
   const set = (patch: Partial<ExpenseDraft>) => setEditingExpense((current) => current && { ...current, ...patch })
   return (
     <Formulario
@@ -355,7 +370,7 @@ export function FormGasto({ ctx }: { ctx: Ctx }) {
       onSubmit={(event) => handleSaveExpense(event, expenseSplit)}
       busy={busy}
       submitLabel={draft?.type === 'socio' ? 'Registrar pago' : 'Registrar gasto'}
-      submitDisabled={Boolean(expenseSplit && (expenseSplit.short > 0 || expenseSplit.blocked))}
+      submitDisabled={noAlcanza || Boolean(expenseSplit && (expenseSplit.short > 0 || expenseSplit.blocked))}
       error={ctx.editingExpense ? error : ''}
     >
       {draft && <>
@@ -380,6 +395,9 @@ export function FormGasto({ ctx }: { ctx: Ctx }) {
         )}
         <Campo label="Descripción"><input className="input" required value={draft.description} onChange={(event) => set({ description: event.target.value })} placeholder="Ej. transporte, comida, retiro…" autoComplete="off" /></Campo>
         <Campo label="Monto (RD$)"><input className="input num" required type="number" inputMode="decimal" min={0} step="0.01" value={draft.amount} onChange={(event) => set({ amount: event.target.value })} /></Campo>
+        {draft.type === 'negocio' && <p className="field-hint">En el dinero del negocio hay {money(capitalDisponible)}.</p>}
+        {socio && <p className="field-hint">De su ganancia se le deben {money(socio.leQueda)}. Todo su dinero ahora: {money(socio.caja)}.</p>}
+        {noAlcanza && <Aviso tone="danger" role="alert">No alcanza. {draft.type === 'negocio' ? 'Si el negocio sí tiene ese dinero, revisa el capital inicial en Finanzas, en Configuración.' : 'El resto de su dinero está en mercancía sin vender.'}</Aviso>}
         {draft.type === 'personal' && <p className="field-hint">En «Puedes retirar» tienes {money(disponibleRetirar)}{sociosConParte.length > 0 ? ` (lo tuyo ${money(loTuyo)} + parte de socios ${money(parteSociosQueda)})` : ''}. Primero sale de lo tuyo.</p>}
         {expenseSplit && expenseSplit.short === 0 && expenseSplit.fromPartner > 0 && <>
           {partnersWithShare.length > 1 && (

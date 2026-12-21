@@ -5,11 +5,12 @@ import { db } from '../../db'
 import { content, customers, expenses, imageTrash, orders, partners, products, purchases, pushSubscriptions } from '../../db/schema'
 import { createSession, clearSession, verifyPassword, verifySession } from './auth'
 import { FINANCE_KEYS, candadoDinero, leerDinero } from './cajas'
-import { cajaDelLote, costoDeLineas, partesCompletas, pesos, porcentajeGuardado } from './dinero'
+import { aportesDelLote, cajaEnFrase, costoDeLineas, pagarLineas, pesos, porcentajeGuardado, socioDeCaja } from './dinero'
+import type { Aporte, Origen } from './dinero'
 import { sendOrderNotificationEmail, parseEmailList } from './email'
 import { deleteImage, imagePathFromUrl } from './fotos'
-import { addShare, changeStock, checkAvailability, inventoryReads, itemOption, lineShares, loadInventory, releaseOrderStock, retakeOrderStock, returnStock, saveTogether, shrinkPool, splitByWeight, syncCurrentCost, takeStock, toInventory, withShares } from './inventario'
-import type { CostPool, OrderItem, Share } from './inventario'
+import { changeStock, checkAvailability, dealSources, inventoryReads, itemOption, lineSources, loadInventory, releaseOrderStock, removeUnits, retakeOrderStock, returnStock, saveTogether, syncCurrentCost, takeFromLot, takeStock, toInventory, withSources } from './inventario'
+import type { OrderItem, PurchaseRow } from './inventario'
 import { LOGIN_KEY_PREFIX, checkOrderLimit, loginWithLimit, recentOrdersRead } from './limites'
 import { lineName, optionPrice, parseOptions, resolveOption, tracksOptionStock } from './variants'
 import type { ProductVariant } from './variants'
@@ -122,10 +123,10 @@ let schemaReady = false
 async function ensureSchema(): Promise<void> {
   if (schemaReady) return
   const result = await db.execute(sql`select
-    (select count(*) from information_schema.columns where table_schema = current_schema() and ((table_name = 'products' and column_name = 'option_stock') or (table_name = 'purchases' and column_name in ('option', 'fund', 'partner_id', 'request_key')) or (table_name = 'expenses' and column_name in ('partner_id', 'partner_amount', 'to_capital')) or (table_name = 'orders' and column_name in ('access_token', 'reinvest_percent')) or (table_name = 'products' and column_name = 'warranty')))
+    (select count(*) from information_schema.columns where table_schema = current_schema() and ((table_name = 'products' and column_name = 'option_stock') or (table_name = 'purchases' and column_name in ('option', 'fund', 'partner_id', 'request_key', 'funding')) or (table_name = 'expenses' and column_name in ('partner_id', 'partner_amount', 'to_capital')) or (table_name = 'orders' and column_name in ('access_token', 'reinvest_percent')) or (table_name = 'products' and column_name = 'warranty')))
     + (select count(*) from information_schema.tables where table_schema = current_schema() and table_name in ('push_subscriptions', 'partners')) as n`)
   const rows = ((result as unknown as { rows?: Array<{ n: number | string }> }).rows ?? (result as unknown as Array<{ n: number | string }>)) || []
-  if (Number(rows[0]?.n ?? 0) >= 13) {
+  if (Number(rows[0]?.n ?? 0) >= 14) {
     schemaReady = true
     return
   }
@@ -140,6 +141,7 @@ async function ensureSchema(): Promise<void> {
   await db.execute(sql`ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "warranty" text NOT NULL DEFAULT ''`)
   await db.execute(sql`ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "partner_amount" integer NOT NULL DEFAULT 0`)
   await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "request_key" text NOT NULL DEFAULT ''`)
+  await db.execute(sql`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "funding" jsonb`)
   await db.execute(sql`ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "to_capital" boolean NOT NULL DEFAULT false`)
   await db.execute(sql`ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "reinvest_percent" integer`)
   schemaReady = true
@@ -341,7 +343,7 @@ export const createOrder = createServerFn({ method: 'POST' })
       const calculated: OrderItem[] = lines.map(({ product, productId, option, quantity }) => {
         const name = lineName(product.name, option)
         const taken = takeStock(inventory, productId, option, quantity, name)
-        return withShares({ id: productId, name, price: optionPrice(product, option), quantity, cost: Math.round(taken.cost / quantity), option, ...(product.warranty ? { warranty: product.warranty } : {}) }, taken.shares)
+        return withSources({ id: productId, name, price: optionPrice(product, option), quantity, cost: 0, option, ...(product.warranty ? { warranty: product.warranty } : {}) }, taken)
       })
       const total = calculated.reduce((sum, item) => sum + item.price * item.quantity, 0)
       const orderNumber = makeFolio('PED')
@@ -634,24 +636,21 @@ export const updateOrder = createServerFn({ method: 'POST' })
         const warranty = cleanWarranty(item.warranty)
         return { ...clean, option: itemOption(inventory, clean), ...(warranty ? { warranty } : {}) }
       })
-      // Se cuenta por producto Y por opción: cuántas unidades tenía el pedido,
-      // lo que costaron en total y lo que salió de cada caja.
+      // Se cuenta por producto Y por opción: de qué lotes salieron las unidades
+      // que tenía el pedido y qué cajas las habían pagado.
       const keyOf = (item: { id: number; option?: string }) => `${item.id}::${item.option || ''}`
-      const before = new Map<string, CostPool>()
+      const before = new Map<string, Origen[]>()
       for (const item of previous.items) {
         const key = keyOf({ id: item.id, option: itemOption(inventory, item) })
-        const pool = before.get(key) ?? { quantity: 0, cost: 0, shares: [] }
-        pool.quantity += item.quantity
-        pool.cost += item.cost * item.quantity
-        for (const share of lineShares(item)) addShare(pool.shares, share.key, share.qty, share.cost)
-        before.set(key, pool)
+        before.set(key, [...(before.get(key) ?? []), ...lineSources(item)])
       }
+      const unitsOf = (sources: Origen[]) => sources.reduce((sum, source) => sum + source.qty, 0)
       const after = new Map<string, number>()
       for (const item of items) after.set(keyOf(item), (after.get(keyOf(item)) ?? 0) + item.quantity)
       const changes = [...new Set([...before.keys(), ...after.keys()])].map((key) => {
         const [id, ...rest] = key.split('::')
-        const pool = before.get(key) ?? { quantity: 0, cost: 0, shares: [] }
-        return { key, productId: Number(id), option: rest.join('::'), pool, extra: (after.get(key) ?? 0) - pool.quantity }
+        const pool = before.get(key) ?? []
+        return { key, productId: Number(id), option: rest.join('::'), pool, extra: (after.get(key) ?? 0) - unitsOf(pool) }
       })
       // Si cambió la cantidad de algún producto (o se quitó uno), el
       // inventario se ajusta solo: menos unidades = vuelven al stock (y a su
@@ -660,59 +659,38 @@ export const updateOrder = createServerFn({ method: 'POST' })
       const active = previous.status !== 'Cancelado'
       const increases = changes.filter((change) => change.extra > 0 && inventory.products.has(change.productId))
       if (active) checkAvailability(inventory, increases.map((change) => ({ productId: change.productId, option: change.option, quantity: change.extra })))
-      const pools = new Map<string, CostPool>()
+      const pools = new Map<string, Origen[]>()
       for (const change of changes) {
         if (change.extra >= 0) continue
-        // Menos unidades: todo baja en proporción.
-        const { kept, removedShares } = shrinkPool(change.pool, change.pool.quantity + change.extra)
-        if (active) returnStock(inventory, change.productId, change.option, -change.extra, removedShares)
+        // Menos unidades: vuelven a sus lotes, con el dinero de cada caja.
+        const { kept, removed } = removeUnits(change.pool, -change.extra)
+        if (active) returnStock(inventory, change.productId, change.option, removed)
         pools.set(change.key, kept)
       }
       for (const change of changes) {
         if (change.extra < 0) continue
-        const pool = { ...change.pool, shares: change.pool.shares.map((share) => ({ ...share })) }
+        const pool = [...change.pool]
         if (change.extra > 0) {
           if (active && increases.includes(change)) {
-            // Más unidades: se suma lo que costaron las que se sacaron ahora.
+            // Más unidades: se suman las que se sacan ahora.
             const target = items.find((item) => keyOf(item) === change.key)
-            const taken = takeStock(inventory, change.productId, change.option, change.extra, target?.name ?? 'un producto')
-            pool.cost += taken.cost
-            for (const share of taken.shares) addShare(pool.shares, share.key, share.qty, share.cost)
+            pool.push(...takeStock(inventory, change.productId, change.option, change.extra, target?.name ?? 'un producto'))
           } else {
             // Pedido cancelado (no saca del inventario) o producto que ya no
             // existe: las unidades nuevas toman el costo promedio que ya tenía.
-            const unitCost = pool.quantity > 0 ? pool.cost / pool.quantity : inventory.products.get(change.productId)?.cost ?? 0
-            pool.cost += Math.round(unitCost * change.extra)
+            const units = unitsOf(pool)
+            const cost = pool.reduce((sum, source) => sum + source.parts.reduce((acc, part) => acc + part.amount, 0), 0)
+            const unitCost = units > 0 ? cost / units : inventory.products.get(change.productId)?.cost ?? 0
+            pool.push({ lot: 0, qty: change.extra, parts: [{ fund: 'capital', amount: Math.round(unitCost * change.extra) }] })
           }
-          pool.quantity += change.extra
         }
         pools.set(change.key, pool)
       }
       // Cada grupo se reparte entre sus líneas (normalmente es una sola).
       for (const [key, pool] of pools) {
         const positions = items.flatMap((item, index) => (keyOf(item) === key ? [index] : []))
-        if (!positions.length) continue
-        const quantities = positions.map((position) => items[position].quantity)
-        // Cada caja se reparte entre las líneas según el espacio que les queda
-        // (así ninguna línea lleva más unidades de las que tiene).
-        const room = [...quantities]
-        const lineShareList: Share[][] = positions.map(() => [])
-        const lineCost = positions.map(() => 0)
-        for (const share of pool.shares) {
-          const qtys = splitByWeight(share.qty, room)
-          const costs = splitByWeight(share.cost, qtys)
-          qtys.forEach((qty, index) => {
-            room[index] -= qty
-            lineCost[index] += costs[index]
-            addShare(lineShareList[index], share.key, qty, costs[index])
-          })
-        }
-        const capitalCost = Math.max(0, pool.cost - pool.shares.reduce((sum, share) => sum + share.cost, 0))
-        const capitalCosts = splitByWeight(capitalCost, room.some((weight) => weight > 0) ? room : quantities)
-        positions.forEach((position, index) => {
-          const line = items[position]
-          items[position] = withShares({ ...line, cost: Math.round((capitalCosts[index] + lineCost[index]) / line.quantity) }, lineShareList[index])
-        })
+        const parts = dealSources(pool, positions.map((position) => items[position].quantity))
+        positions.forEach((position, index) => { items[position] = withSources(items[position], parts[index]) })
       }
       const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
       // El descuento nunca puede ser negativo ni superar el subtotal, para
@@ -794,7 +772,7 @@ export const recordManualSale = createServerFn({ method: 'POST' })
         const row = inventory.products.get(line.productId)!
         const name = lineName(row.name, line.option)
         const taken = takeStock(inventory, row.id, line.option, line.quantity, name)
-        return withShares({ id: row.id, name, price: line.price, quantity: line.quantity, cost: Math.round(taken.cost / line.quantity), option: line.option, ...(row.warranty ? { warranty: row.warranty } : {}) }, taken.shares)
+        return withSources({ id: row.id, name, price: line.price, quantity: line.quantity, cost: 0, option: line.option, ...(row.warranty ? { warranty: row.warranty } : {}) }, taken)
       })
       const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
       const customer = phone ? customerFor(customerRows, { name: customerName, phone }) : { customerId: null, writes: [] }
@@ -839,11 +817,14 @@ export const saveFinanceSettings = createServerFn({ method: 'POST' })
     const percent = Math.round(Number(data.reinvestPercent))
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error('El % que se reinvierte debe ser de 0 a 100.')
     return saveTogether(async () => {
+      const money = await leerDinero()
+      const after = money.capitalDisponible + capitalInicial - money.capitalInicial
+      if (after < 0 && after < money.capitalDisponible) throw new Error(`No se puede: con ese capital inicial, el dinero del negocio quedaría en ${pesos(after)}.`)
       const [row] = await db.select().from(content).where(eq(content.key, 'reinvestPercent')).limit(1)
       const before = porcentajeGuardado(row?.value)
       return {
         locks: [candadoDinero()], done: () => ({ changed: before !== percent }),
-        checks: [sql`coalesce((select ${content.value} from ${content} where ${content.key} = 'reinvestPercent'), '') = ${row?.value ?? ''}`],
+        checks: [money.sigueIgual, sql`coalesce((select ${content.value} from ${content} where ${content.key} = 'reinvestPercent'), '') = ${row?.value ?? ''}`],
         writes: [
           ...(before !== percent ? [db.update(orders).set({ reinvestPercent: before }).where(and(eq(orders.paymentStatus, 'Pagado'), isNull(orders.reinvestPercent)))] : []),
           db.insert(content).values([{ key: 'capitalInicial', value: String(capitalInicial) }, { key: 'reinvestPercent', value: String(percent) }]).onConflictDoUpdate({ target: content.key, set: { value: sql`excluded.value` } }),
@@ -895,19 +876,28 @@ export const purgeCustomer = createServerFn({ method: 'POST' }).validator((id: n
 // Registra una compra/reposición de inventario: suma el stock del
 // producto y crea un lote nuevo (las ventas consumen primero el lote más
 // viejo — FIFO). Si se registró mal, se puede borrar (ver deletePurchase).
-// La compra se puede pagar con varias cajas (`allocations`): cada una crea sus
-// propios lotes. `lines` es lo que se compró en total y las partes tienen que
-// sumar exactamente eso. Ninguna caja puede quedar en negativo: el saldo se
-// comprueba aquí, al guardar, y no con lo que decía la pantalla. `token` es la
-// clave del envío: repetirlo (por ejemplo, porque se fue la señal) no registra
-// la compra dos veces.
+// La compra se puede pagar con varias cajas (`funds`: cuánto pone cada una) y
+// hasta una sola unidad puede llevar dinero de varias. Cada lote guarda lo que
+// puso cada caja y, al vender, a cada una le vuelve lo suyo. Los montos tienen
+// que sumar exactamente la compra y ninguna caja puede quedar en negativo: el
+// saldo se comprueba aquí, al guardar, y no con lo que decía la pantalla.
+// `token` es la clave del envío: repetirlo (por ejemplo, porque se fue la
+// señal) no registra la compra dos veces.
 type LotLine = { option: string; quantity: number; unitCost: number }
 const cleanLotLines = (list: unknown): LotLine[] => (Array.isArray(list) ? list as LotLine[] : [])
   .map((line) => ({ option: String(line?.option || '').trim(), quantity: Math.round(Number(line?.quantity)), unitCost: Math.max(0, Math.round(Number(line?.unitCost))) }))
   .filter((line) => Number.isFinite(line.quantity) && line.quantity > 0)
 
+/** Cómo se guarda en un lote quién lo pagó: una caja sola va en `fund` (igual
+ * que siempre) y varias, en `funding`. */
+function lotFunding(parts: Aporte[]) {
+  if (parts.length > 1) return { fund: 'mixto', partnerId: null, funding: parts.map((part) => ({ ...part, left: part.amount })) }
+  const { fund } = parts[0]
+  return { fund: fund.split(':')[0], partnerId: socioDeCaja(fund) || null, funding: null }
+}
+
 export const recordPurchase = createServerFn({ method: 'POST' })
-  .validator((data: { productId: number; notes: string; token?: string; lines: LotLine[]; allocations: Array<{ fund: string; lines: LotLine[] }> }) => data)
+  .validator((data: { productId: number; notes: string; token?: string; lines: LotLine[]; funds: Aporte[] }) => data)
   .handler(async ({ data }) => {
     await requireAdmin()
     const productId = Number(data.productId)
@@ -917,23 +907,27 @@ export const recordPurchase = createServerFn({ method: 'POST' })
     if (!bought.length) throw new Error('Pon cuántas unidades compraste (al menos 1).')
     if (bought.some((line) => !Number.isFinite(line.unitCost))) throw new Error('El costo no es válido.')
     // Un panel que quedó abierto desde antes de esta versión no manda las cajas.
-    if (!Array.isArray(data.allocations)) throw new Error('El panel se actualizó. Recarga la página y registra la compra otra vez.')
-    const parts = data.allocations.map((part) => ({ fund: String(part?.fund || ''), lines: cleanLotLines(part?.lines) })).filter((part) => part.lines.length)
+    if (!Array.isArray(data.funds)) throw new Error('El panel se actualizó. Recarga la página y registra la compra otra vez.')
+    const total = costoDeLineas(bought)
+    const amounts = new Map<string, number>()
+    for (const part of data.funds) {
+      const amount = Math.round(Number(part?.amount))
+      if (!Number.isFinite(amount) || amount < 0) throw new Error('El monto que sale de cada dinero no es válido.')
+      if (amount > 0 || total === 0) amounts.set(String(part?.fund || ''), (amounts.get(String(part?.fund || '')) ?? 0) + amount)
+    }
+    const parts = [...amounts].map(([fund, amount]) => ({ fund, amount }))
     if (!parts.length) throw new Error('Elige con qué dinero se hizo la compra.')
-    if (!partesCompletas(bought, parts)) throw new Error('El dinero elegido no cubre todas las unidades. No se guardó nada.')
+    if (parts.reduce((sum, part) => sum + part.amount, 0) !== total) throw new Error(`Lo que sale de cada dinero tiene que sumar ${pesos(total)}. No se guardó nada.`)
     return saveTogether(async () => {
       const money = await leerDinero()
       const saved = requestKey ? money.purchases.filter((lot) => lot.requestKey === requestKey) : []
-      if (saved.length) return { done: () => ({ lots: saved.length, total: saved.reduce((sum, lot) => sum + lot.totalCost, 0), funds: [...new Set(saved.map(cajaDelLote))], repeated: true }) }
+      if (saved.length) return { done: () => ({ lots: saved.length, total: saved.reduce((sum, lot) => sum + lot.totalCost, 0), funds: [...new Set(saved.flatMap((lot) => aportesDelLote(lot).map((part) => part.fund)))], repeated: true }) }
 
-      const costs = new Map<string, number>()
-      for (const part of parts) costs.set(part.fund, (costs.get(part.fund) ?? 0) + costoDeLineas(part.lines))
-      for (const [fund, cost] of costs) {
-        const partner = fund.startsWith('socio:') ? money.partnerStats.find((stat) => `socio:${stat.partner.id}` === fund)?.partner : undefined
-        if (fund !== 'capital' && fund !== 'reinversion' && !partner?.active) throw new Error('Elige el socio con cuyo dinero se hizo la compra.')
+      for (const { fund, amount } of parts) {
+        const partner = money.partnerStats.find((stat) => stat.partner.id === socioDeCaja(fund))?.partner
+        if (!['capital', 'reinversion', 'retirar'].includes(fund) && !partner?.active) throw new Error('Elige el socio con cuyo dinero se hizo la compra.')
         const balance = money.saldo(fund)
-        const name = partner ? `dinero de ${partner.name}` : fund === 'reinversion' ? 'dinero para reinvertir' : 'dinero del negocio'
-        if (cost > 0 && cost > balance) throw new Error(`No alcanza: en el ${name} hay ${pesos(balance)} y esta compra necesita ${pesos(cost)}. No se guardó nada.`)
+        if (amount > 0 && amount > balance) throw new Error(`No alcanza: en ${cajaEnFrase(fund, partner?.name)} hay ${pesos(balance)} y esta compra necesita ${pesos(amount)}. No se guardó nada.`)
       }
 
       const inventory = await loadInventory([productId])
@@ -942,13 +936,13 @@ export const recordPurchase = createServerFn({ method: 'POST' })
       const tracking = tracksOptionStock(product)
       const options = parseOptions(product.options)
       if (tracking && bought.some((line) => !options.includes(line.option))) throw new Error('Elige la opción de cada compra.')
-      // Cada línea de cada caja es un lote aparte (en un producto con cantidad
-      // por opción, un lote por cada opción que se compró).
-      const lots = parts.flatMap((part) => part.lines.map((line) => ({
-        productId: product.id, productName: product.name, option: tracking ? line.option : '',
-        fund: part.fund.startsWith('socio:') ? 'socio' : part.fund, partnerId: part.fund.startsWith('socio:') ? Number(part.fund.slice(6)) : null,
+      // Cada línea es un lote (en un producto con cantidad por opción, uno por
+      // cada opción que se compró) y guarda lo que puso cada caja en él.
+      const paid = pagarLineas(bought, parts)
+      const lots = bought.map((line, index) => ({
+        productId: product.id, productName: product.name, option: tracking ? line.option : '', ...lotFunding(paid[index]),
         quantity: line.quantity, unitCost: line.unitCost, totalCost: line.quantity * line.unitCost, remainingQuantity: line.quantity, notes, requestKey,
-      })))
+      }))
       // FIFO: este lote nuevo solo se vuelve "el costo actual" si ya no
       // queda stock de lotes anteriores (o sea, si es el próximo que se va a
       // consumir). Si todavía hay stock viejo, el costo mostrado no cambia
@@ -957,7 +951,7 @@ export const recordPurchase = createServerFn({ method: 'POST' })
       for (const lot of lots) changeStock(inventory, product.id, lot.option, lot.quantity)
       return {
         inventory, locks: [candadoDinero()], checks: [money.sigueIgual],
-        done: () => ({ lots: lots.length, total: costoDeLineas(bought), funds: [...costs.keys()], repeated: false }),
+        done: () => ({ lots: lots.length, total, funds: parts.map((part) => part.fund), repeated: false }),
         writes: [db.insert(purchases).values(lots)],
       }
     })
@@ -977,7 +971,8 @@ export const deletePurchase = createServerFn({ method: 'POST' }).validator((id: 
     if (left <= 0) throw new Error('Ese lote ya se vendió completo: no queda nada que quitar.')
     const sold = lot.quantity - left
     const product = inventory.products.get(lot.productId)
-    lot.remainingQuantity = 0
+    const soldParts = soldFunding(lot)
+    takeFromLot(lot, left)
     // Lote general (de antes de separar por opción): no se sabe de cuál
     // opción eran esas unidades, así que las cantidades no se tocan; el
     // panel avisa para corregirlas a mano en «Editar».
@@ -991,11 +986,15 @@ export const deletePurchase = createServerFn({ method: 'POST' }).validator((id: 
         // costo, así que el lote no se puede borrar entero sin descuadrar las
         // Finanzas (el Capital disponible subiría de más). En vez de borrarlo,
         // se reduce a lo que ya se vendió y solo se quita lo que queda.
-        ? db.update(purchases).set({ quantity: sold, totalCost: sold * lot.unitCost, notes: `${lot.notes ? `${lot.notes} · ` : ''}ajustada: se quitaron ${left} sin vender` }).where(eq(purchases.id, lot.id))
+        ? db.update(purchases).set({ quantity: sold, totalCost: sold * lot.unitCost, funding: soldParts, notes: `${lot.notes ? `${lot.notes} · ` : ''}ajustada: se quitaron ${left} sin vender` }).where(eq(purchases.id, lot.id))
         : db.delete(purchases).where(eq(purchases.id, lot.id))],
     }
   })
 })
+
+/** De un lote pagado con varias cajas, lo que puso cada una en lo ya vendido
+ * (para cuando se quita del lote lo que quedaba). */
+const soldFunding = (lot: PurchaseRow) => lot.funding?.length ? lot.funding.map((part) => ({ fund: part.fund, amount: part.amount - part.left, left: 0 })) : null
 
 /** Un lote con el inventario de su producto. */
 async function loadLot(id: number) {
@@ -1037,16 +1036,20 @@ export const splitPurchase = createServerFn({ method: 'POST' })
       if (total !== left) throw new Error(`Tienes que repartir exactamente ${left} (llevas ${total}).`)
       syncCurrentCost(inventory, lot.productId)
       const sold = lot.quantity - left
+      // Cada opción se lleva su parte de lo que puso cada caja.
+      const soldParts = soldFunding(lot)
+      const newLots = [...byOption.entries()].map(([option, quantity]) => ({
+        productId: lot.productId, productName: lot.productName, option, requestKey: lot.requestKey, quantity, unitCost: lot.unitCost,
+        ...(lot.funding?.length ? lotFunding(takeFromLot(lot, quantity)) : { fund: lot.fund, partnerId: lot.partnerId, funding: null }),
+        totalCost: quantity * lot.unitCost, remainingQuantity: quantity, notes: lot.notes, createdAt: lot.createdAt,
+      }))
       lot.remainingQuantity = 0
       return {
         inventory, done: () => true,
         writes: [
-          db.insert(purchases).values([...byOption.entries()].map(([option, quantity]) => ({
-            productId: lot.productId, productName: lot.productName, option, fund: lot.fund, partnerId: lot.partnerId, requestKey: lot.requestKey, quantity, unitCost: lot.unitCost,
-            totalCost: quantity * lot.unitCost, remainingQuantity: quantity, notes: lot.notes, createdAt: lot.createdAt,
-          }))),
+          db.insert(purchases).values(newLots),
           sold > 0
-            ? db.update(purchases).set({ quantity: sold, totalCost: sold * lot.unitCost }).where(eq(purchases.id, lot.id))
+            ? db.update(purchases).set({ quantity: sold, totalCost: sold * lot.unitCost, funding: soldParts }).where(eq(purchases.id, lot.id))
             : db.delete(purchases).where(eq(purchases.id, lot.id)),
         ],
       }
@@ -1069,8 +1072,20 @@ export const savePartner = createServerFn({ method: 'POST' })
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error('El porcentaje debe ser de 0 a 100.')
     const values = { name, capital, percent, notes: String(data.notes || '').trim().slice(0, 300) }
     if (data.id) {
-      await db.update(partners).set({ ...values, active: true }).where(eq(partners.id, Number(data.id)))
-      return Number(data.id)
+      const id = Number(data.id)
+      return saveTogether(async () => {
+        const money = await leerDinero()
+        const stat = money.partnerStats.find((item) => item.partner.id === id)
+        if (!stat) throw new Error('Ese socio ya no existe.')
+        // Bajar lo que invirtió, o mover su %, no puede dejar en negativo su
+        // dinero ni el de la dueña: ya se gastó.
+        const moved = Math.round((stat.ganancia * percent) / 100) - stat.parteSocio
+        const his = stat.caja + capital - stat.partner.capital + moved
+        if (his < 0 && his < stat.caja) throw new Error(`No se puede: el dinero de ${stat.partner.name} quedaría en ${pesos(his)}. Parte de lo que invirtió ya está en mercancía o se le entregó.`)
+        const yours = money.disponibleRetirar - moved
+        if (yours < 0 && moved > 0) throw new Error(`No se puede: con ese porcentaje «Puedes retirar» quedaría en ${pesos(yours)}, porque ya sacaste parte de esa ganancia.`)
+        return { locks: [candadoDinero()], checks: [money.sigueIgual], done: () => id, writes: [db.update(partners).set({ ...values, active: true }).where(eq(partners.id, id))] }
+      })
     }
     const [created] = await db.insert(partners).values(values).returning({ id: partners.id })
     return created.id
@@ -1083,7 +1098,7 @@ export const removePartner = createServerFn({ method: 'POST' }).validator((id: n
   await requireAdmin()
   await ensureSchema()
   const id = Number(data)
-  const [lot] = await db.select({ id: purchases.id }).from(purchases).where(eq(purchases.partnerId, id)).limit(1)
+  const [lot] = await db.select({ id: purchases.id }).from(purchases).where(or(eq(purchases.partnerId, id), sql`${purchases.funding} @> ${JSON.stringify([{ fund: `socio:${id}` }])}::jsonb`, sql`${purchases.funding} @> ${JSON.stringify([{ fund: `ganancia:${id}` }])}::jsonb`)).limit(1)
   const [paid] = await db.select({ id: expenses.id }).from(expenses).where(eq(expenses.partnerId, id)).limit(1)
   if (lot || paid) {
     await db.update(partners).set({ active: false }).where(eq(partners.id, id))
@@ -1095,7 +1110,7 @@ export const removePartner = createServerFn({ method: 'POST' }).validator((id: n
 
 // Pasa la ganancia pendiente de un socio a su capital (como si reinvirtiera
 // lo que le toca): sube `capital` y anota un movimiento `toCapital` por lo
-// mismo, así `leQueda` baja y su caja no cambia. Las dos cosas se guardan
+// mismo, así baja su ganancia, sube su capital y todo su dinero junto no cambia. Las dos cosas se guardan
 // juntas o no se guarda ninguna, y nunca más de lo que se le debe ahora: tocar
 // dos veces no lo pasa dos veces.
 export const capitalizePartnerProfit = createServerFn({ method: 'POST' })
@@ -1129,6 +1144,7 @@ export const capitalizePartnerProfit = createServerFn({ method: 'POST' })
 // ganancia con los socios («Te toca a ti»). Primero sale de lo suyo; lo que no
 // alcance sale de su parte con un socio: `partnerAmount` (de `partnerId`), que
 // se resta en Socios. El dinero del socio no se toca. El panel calcula el reparto.
+// Ninguno puede sacar más de lo que hay: el saldo se comprueba al guardar.
 export const recordExpense = createServerFn({ method: 'POST' })
   .validator((data: { type: 'negocio' | 'personal' | 'socio'; description: string; amount: number; partnerId?: number; partnerAmount?: number }) => data)
   .handler(async ({ data }) => {
@@ -1138,22 +1154,22 @@ export const recordExpense = createServerFn({ method: 'POST' })
     const amount = Math.max(0, Math.round(data.amount))
     if (!description) throw new Error('Escribe una descripción del gasto.')
     if (amount <= 0) throw new Error('El monto debe ser mayor a 0.')
-    if (data.type === 'socio') {
-      const [partner] = await db.select({ id: partners.id }).from(partners).where(eq(partners.id, Number(data.partnerId))).limit(1)
-      if (!partner) throw new Error('Ese socio ya no existe.')
-      await db.insert(expenses).values({ type: 'socio', description, amount, partnerId: partner.id })
-      return true
-    }
-    const partnerAmount = data.type === 'personal' ? Math.round(Number(data.partnerAmount) || 0) : 0
+    const type = data.type === 'socio' || data.type === 'personal' ? data.type : 'negocio'
+    const partnerAmount = type === 'personal' ? Math.round(Number(data.partnerAmount) || 0) : 0
     if (partnerAmount < 0 || partnerAmount > amount) throw new Error('Lo que sale de tu parte con el socio no puede ser más que el retiro.')
-    if (partnerAmount > 0) {
-      const [partner] = await db.select({ id: partners.id }).from(partners).where(eq(partners.id, Number(data.partnerId))).limit(1)
-      if (!partner) throw new Error('Ese socio ya no existe.')
-      await db.insert(expenses).values({ type: 'personal', description, amount, partnerId: partner.id, partnerAmount })
-      return true
-    }
-    await db.insert(expenses).values({ type: data.type === 'personal' ? 'personal' : 'negocio', description, amount })
-    return true
+    return saveTogether(async () => {
+      const money = await leerDinero()
+      const stat = type === 'socio' || partnerAmount > 0 ? money.partnerStats.find((item) => item.partner.id === Number(data.partnerId)) : undefined
+      if ((type === 'socio' || partnerAmount > 0) && !stat) throw new Error('Ese socio ya no existe.')
+      const balance = type === 'socio' ? stat!.caja : type === 'personal' ? money.disponibleRetirar : money.capitalDisponible
+      const place = type === 'socio' ? `el dinero de ${stat!.partner.name}` : type === 'personal' ? '«Puedes retirar»' : 'el dinero del negocio'
+      if (amount > balance) throw new Error(`No alcanza: en ${place} hay ${pesos(balance)}. No se guardó nada.`)
+      if (partnerAmount > 0 && partnerAmount > stat!.restante) throw new Error(`De tu parte con ${stat!.partner.name} solo quedan ${pesos(stat!.restante)}. No se guardó nada.`)
+      return {
+        locks: [candadoDinero()], checks: [money.sigueIgual], done: () => true,
+        writes: [db.insert(expenses).values({ type, description, amount, partnerId: stat?.partner.id ?? null, partnerAmount })],
+      }
+    })
   })
 
 // Para retiros de antes de la regla: ya usaron parte de lo que a Yeilin le
