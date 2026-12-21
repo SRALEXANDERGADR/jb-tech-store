@@ -80,6 +80,7 @@ export function Socios({ ctx }: { ctx: Ctx }) {
             <div className="adm-partner-actions">
               <button type="button" className="btn btn-primary" onClick={() => openExpense({ type: 'socio', description: `Pago a ${stat.partner.name}`, amount: '', partnerId: String(stat.partner.id) })}><Wallet size={17} aria-hidden="true" />Registrar pago</button>
               <button type="button" className="btn btn-secondary" onClick={() => openPurchase(undefined, `socio:${stat.partner.id}`)}><ShoppingBag size={17} aria-hidden="true" />Comprar con su dinero</button>
+              {stat.leQueda > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => ctx.capitalizePartnerProfit(stat.partner, stat.leQueda)}><RotateCcw size={17} aria-hidden="true" />Pasar ganancia a capital</button>}
             </div>
 
             <footer className="adm-partner-foot">

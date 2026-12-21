@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import {
-  checkSession, coverWithdrawalsWithPartner, deleteCustomer, deleteExpense, deleteOrder, deleteProduct, deletePurchase,
+  capitalizePartnerProfit as capitalizePartnerProfitRpc, checkSession, coverWithdrawalsWithPartner, deleteCustomer, deleteExpense, deleteOrder, deleteProduct, deletePurchase,
   getAdminData, login, logout, purgeCustomer, purgeOrder, purgeProduct, recordExpense, recordManualSale, recordPurchase, removePartner,
   restoreCustomer, restoreOrder, restoreProduct, saveContent, saveCustomer, savePartner, saveProduct, splitPurchase, updateOrder, updateOrderStatus,
 } from '@/lib/store'
@@ -19,7 +19,7 @@ import {
   TAB_IDS, buildInvoiceDoc, cents, emptyDraft, emptyExpenseDraft, emptySaleLine, fundNameFor, loadJsPdf, lotFund, money, purchaseDraftFor, toDraft, toMoneyInput, uploadFile,
 } from './modelo'
 import type {
-  AdminData, CatalogFilter, Customer, CustomerDraft, Expense, ExpenseDraft, ExpenseSplit, OptionDraft, Order, OrderDraft, OrderFilter, Partner, PartnerDraft,
+  AdminData, CatalogFilter, Customer, CustomerDraft, Expense, ExpenseDraft, ExpenseSplit, FundAllocation, OptionDraft, Order, OrderDraft, OrderFilter, Partner, PartnerDraft,
   Product, ProductDraft, Purchase, PurchaseDraft, PurchaseLine, SaleDraft, SaleLine, SplitDraft, Tab,
 } from './modelo'
 
@@ -372,7 +372,7 @@ export function usePanel() {
     setEditingPurchase((current) => current && { ...current, lines: current.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) })
   }
 
-  async function handleSavePurchase(event: FormEvent<HTMLFormElement>) {
+  async function handleSavePurchase(event: FormEvent<HTMLFormElement>, preAllocations?: FundAllocation[]) {
     event.preventDefault()
     if (!editingPurchase) return
     const lines = editingPurchase.lines
@@ -382,17 +382,27 @@ export function usePanel() {
     if (lines.some((line) => line.unitCost === '' || Number(line.unitCost) < 0)) { setError('Pon el costo por unidad de cada compra.'); return }
     const draft = editingPurchase
     await withBusy(async () => {
-      const partnerId = draft.fund.startsWith('socio:') ? Number(draft.fund.slice(6)) : undefined
-      const result = await recordPurchase({ data: {
-        productId: Number(draft.productId),
-        notes: draft.notes,
-        fund: partnerId ? 'socio' : draft.fund === 'reinversion' ? 'reinversion' : 'capital',
-        partnerId,
-        lines: lines.map((line) => ({ option: line.option, quantity: Math.round(Number(line.quantity)), unitCost: cents(line.unitCost) })),
-      } })
+      const fundToServer = (f: string) => {
+        const pid = f.startsWith('socio:') ? Number(f.slice(6)) : undefined
+        const fund: 'capital' | 'reinversion' | 'socio' = pid ? 'socio' : f === 'reinversion' ? 'reinversion' : 'capital'
+        return { fund, partnerId: pid }
+      }
+      const parsedLines = lines.map((line) => ({ option: line.option, quantity: Math.round(Number(line.quantity)), unitCost: cents(line.unitCost) }))
+      let result: any
+      if (preAllocations && preAllocations.length > 1) {
+        const allocations = preAllocations.map((a) => ({ ...fundToServer(a.fund), lines: a.lines }))
+        result = await recordPurchase({ data: { productId: Number(draft.productId), notes: draft.notes, allocations } })
+      } else {
+        const { fund, partnerId } = fundToServer(draft.fund)
+        result = await recordPurchase({ data: { productId: Number(draft.productId), notes: draft.notes, fund, partnerId, lines: parsedLines } })
+      }
       setEditingPurchase(null)
-      const paidWith = result.fund === 'reinversion' ? ' con el dinero para reinvertir' : result.fund === 'socio' ? ` con el dinero de ${result.partnerName}` : ''
-      setNotice(result.lots > 1 ? `Listo: se registraron ${result.lots} compras (una por opción) por ${money(result.total)}${paidWith}.` : `Listo: compra registrada por ${money(result.total)}${paidWith}.`)
+      if (preAllocations && preAllocations.length > 1 && result.fundNames?.length > 1) {
+        setNotice(`Listo: compra de ${money(result.total)} repartida entre ${result.fundNames.length} cajas.`)
+      } else {
+        const paidWith = result.fund === 'reinversion' ? ' con el dinero para reinvertir' : result.fund === 'socio' ? ` con el dinero de ${result.partnerName}` : ''
+        setNotice(result.lots > 1 ? `Listo: se registraron ${result.lots} compras (una por opción) por ${money(result.total)}${paidWith}.` : `Listo: compra registrada por ${money(result.total)}${paidWith}.`)
+      }
     })
   }
 
@@ -597,6 +607,15 @@ export function usePanel() {
     })
   }
 
+  async function handleCapitalizePartnerProfit(partner: Partner, amount: number) {
+    const ok = await confirm({ title: `¿Pasar ${money(amount)} de la ganancia de ${partner.name} a su capital?`, message: 'Lo que le toca se suma a lo que invirtió. «Su dinero ahora» no cambia, pero ahora tiene más capital para comprar mercancía.', confirmLabel: 'Pasar a capital' })
+    if (!ok) return
+    await withBusy(async () => {
+      const result = await capitalizePartnerProfitRpc({ data: { partnerId: partner.id, amount } })
+      setNotice(`Listo: se pasaron ${money(result.amount)} de la ganancia de ${result.name} a su capital.`)
+    })
+  }
+
   // Retiros de antes de la regla: lo que ya usaron de tu parte con el socio
   // («Te toca a ti») se anota para que se reste en Socios.
   async function confirmCoverWithPartner(partner: Partner, amount: number) {
@@ -608,11 +627,18 @@ export function usePanel() {
     })
   }
 
-  async function handleSaveFinanceSettings() {
-    await withBusy(() => saveContent({ data: {
+  async function handleSaveFinanceSettings(currentReinversion?: number, currentGananciaNegocio?: number) {
+    const newPercent = Math.min(100, Math.max(0, Math.round(Number(financeSettings.reinvestPercent || 0))))
+    const oldPercent = Number(data?.content.reinvestPercent ?? 70)
+    const contentUpdate: Record<string, string> = {
       capitalInicial: String(cents(financeSettings.capitalInicial)),
-      reinvestPercent: String(Math.min(100, Math.max(0, Math.round(Number(financeSettings.reinvestPercent || 0))))),
-    } }), 'Configuración guardada')
+      reinvestPercent: String(newPercent),
+    }
+    if (newPercent !== oldPercent && currentReinversion != null && currentGananciaNegocio != null) {
+      contentUpdate.reinvestFrozen = String(currentReinversion)
+      contentUpdate.reinvestFrozenProfit = String(currentGananciaNegocio)
+    }
+    await withBusy(() => saveContent({ data: contentUpdate }), 'Configuración guardada')
   }
 
   // ─── Papelera ───
@@ -645,7 +671,7 @@ export function usePanel() {
     openOrder, handleSaveOrder, changeOrderStatus, changeOrderPayment, confirmDeleteOrder, handleDownloadInvoice, handleShareInvoice,
     openSale, updateSaleLine, handleSaveSale,
     openExpense, handleSaveExpense, confirmDeleteExpense,
-    openPartner, handleSavePartner, confirmRemovePartner, confirmCoverWithPartner, handleSaveFinanceSettings,
+    openPartner, handleSavePartner, confirmRemovePartner, confirmCoverWithPartner, capitalizePartnerProfit: handleCapitalizePartnerProfit, handleSaveFinanceSettings,
     restoreFromTrash, confirmPurge,
     PAGE,
   }

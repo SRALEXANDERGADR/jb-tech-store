@@ -883,51 +883,73 @@ export const purgeCustomer = createServerFn({ method: 'POST' }).validator((id: n
 // viejo — FIFO). Si se registró mal, se puede borrar (ver deletePurchase).
 // `fund` dice con qué dinero se pagó: el del negocio, el de reinvertir o el
 // de un socio (`partnerId`).
+// `allocations` permite repartir la compra entre varias cajas: cada una crea
+// sus propios lotes con su propio fondo. Si no se pasan, se usa `fund`+`lines`.
+type PurchaseAlloc = { fund: Fund; partnerId?: number; lines: Array<{ option: string; quantity: number; unitCost: number }> }
 export const recordPurchase = createServerFn({ method: 'POST' })
-  .validator((data: { productId: number; notes: string; fund?: Fund; partnerId?: number; lines: Array<{ option: string; quantity: number; unitCost: number }> }) => data)
+  .validator((data: { productId: number; notes: string; fund?: Fund; partnerId?: number; lines?: Array<{ option: string; quantity: number; unitCost: number }>; allocations?: PurchaseAlloc[] }) => data)
   .handler(async ({ data }) => {
     await requireAdmin()
     await ensureSchema()
-    const fund: Fund = FUNDS.includes(data.fund as Fund) ? (data.fund as Fund) : 'capital'
-    let partnerId: number | null = null
-    let partnerName = ''
-    if (fund === 'socio') {
-      const [partner] = await db.select().from(partners).where(eq(partners.id, Number(data.partnerId))).limit(1)
-      if (!partner || !partner.active) throw new Error('Elige el socio con cuyo dinero se hizo la compra.')
-      partnerId = partner.id
-      partnerName = partner.name
-    }
     const productId = Number(data.productId)
     const notes = String(data.notes || '').trim().slice(0, 300)
+    const allocations: PurchaseAlloc[] = Array.isArray(data.allocations) && data.allocations.length > 0
+      ? data.allocations
+      : [{ fund: (FUNDS.includes(data.fund as Fund) ? data.fund as Fund : 'capital'), partnerId: data.partnerId, lines: data.lines ?? [] }]
+    const partnerIds = new Map<number, { id: number; name: string }>()
+    for (const alloc of allocations) {
+      alloc.fund = FUNDS.includes(alloc.fund as Fund) ? alloc.fund as Fund : 'capital'
+      if (alloc.fund === 'socio' && alloc.partnerId) {
+        const pid = Number(alloc.partnerId)
+        if (!partnerIds.has(pid)) {
+          const [partner] = await db.select().from(partners).where(eq(partners.id, pid)).limit(1)
+          if (!partner || !partner.active) throw new Error('Elige el socio con cuyo dinero se hizo la compra.')
+          partnerIds.set(pid, { id: partner.id, name: partner.name })
+        }
+      }
+    }
     return saveTogether(async () => {
       const inventory = await loadInventory([productId])
       const product = inventory.products.get(productId)
       if (!product) throw new Error('Ese producto ya no existe.')
       const tracking = tracksOptionStock(product)
       const options = parseOptions(product.options)
-      // Cada línea con cantidad es un lote aparte (en un producto con cantidad
-      // por opción, un lote por cada opción que se compró).
-      const lines = (Array.isArray(data.lines) ? data.lines : [])
-        .map((line) => ({ option: tracking ? String(line.option || '').trim() : '', quantity: Math.round(Number(line.quantity)), unitCost: Math.max(0, Math.round(Number(line.unitCost))) }))
-        .filter((line) => Number.isFinite(line.quantity) && line.quantity > 0)
-      if (!lines.length) throw new Error('Pon cuántas unidades compraste (al menos 1).')
-      for (const line of lines) {
-        if (!Number.isFinite(line.unitCost)) throw new Error('El costo no es válido.')
-        if (tracking && !options.includes(line.option)) throw new Error('Elige la opción de cada compra.')
+      const allLotValues: Array<{ productId: number; productName: string; option: string; fund: Fund; partnerId: number | null; quantity: number; unitCost: number; totalCost: number; remainingQuantity: number; notes: string }> = []
+      let totalCost = 0
+      let totalLots = 0
+      let firstUnitCost = 0
+      const fundNames: string[] = []
+      for (const alloc of allocations) {
+        const lines = (Array.isArray(alloc.lines) ? alloc.lines : [])
+          .map((line) => ({ option: tracking ? String(line.option || '').trim() : '', quantity: Math.round(Number(line.quantity)), unitCost: Math.max(0, Math.round(Number(line.unitCost))) }))
+          .filter((line) => Number.isFinite(line.quantity) && line.quantity > 0)
+        if (!lines.length) continue
+        for (const line of lines) {
+          if (!Number.isFinite(line.unitCost)) throw new Error('El costo no es válido.')
+          if (tracking && !options.includes(line.option)) throw new Error('Elige la opción de cada compra.')
+        }
+        const pid = alloc.fund === 'socio' && alloc.partnerId ? (partnerIds.get(Number(alloc.partnerId))?.id ?? null) : null
+        if (alloc.fund === 'socio' && !pid) throw new Error('Elige el socio con cuyo dinero se hizo la compra.')
+        if (!firstUnitCost) firstUnitCost = lines[0].unitCost
+        for (const line of lines) {
+          allLotValues.push({
+            productId: product.id, productName: product.name, option: line.option,
+            fund: alloc.fund, partnerId: pid, quantity: line.quantity, unitCost: line.unitCost,
+            totalCost: line.quantity * line.unitCost, remainingQuantity: line.quantity, notes,
+          })
+          changeStock(inventory, product.id, line.option, line.quantity)
+          totalCost += line.quantity * line.unitCost
+          totalLots++
+        }
+        const pname = pid ? partnerIds.get(pid)?.name : undefined
+        fundNames.push(alloc.fund === 'socio' && pname ? pname : alloc.fund === 'reinversion' ? 'reinvertir' : 'negocio')
       }
-      // FIFO: este lote nuevo solo se vuelve "el costo actual" si ya no
-      // queda stock de lotes anteriores (o sea, si es el próximo que se va a
-      // consumir). Si todavía hay stock viejo, el costo mostrado no cambia
-      // hasta que ese stock se agote.
-      if (product.stock <= 0) product.cost = lines[0].unitCost
-      for (const line of lines) changeStock(inventory, product.id, line.option, line.quantity)
+      if (!allLotValues.length) throw new Error('Pon cuántas unidades compraste (al menos 1).')
+      if (product.stock <= 0) product.cost = firstUnitCost
       return {
         inventory,
-        done: () => ({ lots: lines.length, total: lines.reduce((sum, line) => sum + line.quantity * line.unitCost, 0), fund, partnerName }),
-        writes: [db.insert(purchases).values(lines.map((line) => ({
-          productId: product.id, productName: product.name, option: line.option, fund, partnerId, quantity: line.quantity, unitCost: line.unitCost,
-          totalCost: line.quantity * line.unitCost, remainingQuantity: line.quantity, notes,
-        })))],
+        done: () => ({ lots: totalLots, total: totalCost, fund: allocations[0].fund, partnerName: partnerIds.values().next().value?.name ?? '', fundNames }),
+        writes: [db.insert(purchases).values(allLotValues)],
       }
     })
   })
@@ -1061,6 +1083,23 @@ export const removePartner = createServerFn({ method: 'POST' }).validator((id: n
   await db.delete(partners).where(eq(partners.id, id))
   return { archived: false }
 })
+
+// Pasa la ganancia pendiente de un socio a su capital (como si reinvirtiera
+// lo que le toca). Sube `capital` y registra un pago por el monto, así
+// `leQueda` baja a 0 y `caja` no cambia.
+export const capitalizePartnerProfit = createServerFn({ method: 'POST' })
+  .validator((data: { partnerId: number; amount: number }) => data)
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    await ensureSchema()
+    const amount = Math.max(0, Math.round(data.amount))
+    if (amount <= 0) throw new Error('No hay ganancia pendiente para pasar a capital.')
+    const [partner] = await db.select().from(partners).where(eq(partners.id, Number(data.partnerId))).limit(1)
+    if (!partner || !partner.active) throw new Error('Ese socio ya no existe.')
+    await db.update(partners).set({ capital: partner.capital + amount }).where(eq(partners.id, partner.id))
+    await db.insert(expenses).values({ type: 'socio', description: `Ganancia pasada a capital de ${partner.name}`, amount, partnerId: partner.id })
+    return { name: partner.name, amount }
+  })
 
 // Registra un gasto del negocio, un gasto/retiro personal o un pago a un
 // socio. `type` 'negocio' sale del Capital disponible (no toca la ganancia a

@@ -213,8 +213,12 @@ export function derivar(data: AdminData, filtros: Filtros) {
   const sociosConParte = partnerStats.filter((stat) => stat.parteDuena !== 0 || stat.sacado !== 0)
   const deCualSocio = (name: string) => (sociosConParte.length > 1 ? ` (${name})` : '')
   const reinvestPercent = Number(data.content.reinvestPercent ?? 70)
-  // Solo la ganancia del negocio se reparte entre reinversión y «Para ti».
-  const reinversion = Math.round((gananciaNegocio * reinvestPercent) / 100)
+  // Con marca de agua: si se cambió el %, la ganancia de antes se reparte
+  // con el % anterior (congelado) y solo la nueva con el % actual.
+  const reinvestFrozen = Number(data.content.reinvestFrozen ?? 0)
+  const reinvestFrozenProfit = Number(data.content.reinvestFrozenProfit ?? 0)
+  const gananciaNueva = gananciaNegocio - reinvestFrozenProfit
+  const reinversion = reinvestFrozen + Math.round((gananciaNueva * reinvestPercent) / 100)
   const paraTi = gananciaNegocio - reinversion
   const dineroReinvertir = reinversion - gastadoReinv + recuperadoReinv
   const disponibleRetirar = paraTi + gananciaPropia + parteDuenaSocios - gastosPersonales

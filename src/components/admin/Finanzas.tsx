@@ -212,7 +212,7 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
           <Campo label="Capital inicial (RD$)"><input className="input num" type="number" inputMode="decimal" min={0} step="0.01" value={financeSettings.capitalInicial} onChange={(event) => setFinanceSettings((current) => ({ ...current, capitalInicial: event.target.value }))} /></Campo>
           <Campo label="% que se reinvierte" hint="De la ganancia del negocio. El resto es para ti."><input className="input num" type="number" inputMode="numeric" min={0} max={100} value={financeSettings.reinvestPercent} onChange={(event) => setFinanceSettings((current) => ({ ...current, reinvestPercent: event.target.value }))} /></Campo>
         </div>
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={handleSaveFinanceSettings}><Check size={18} aria-hidden="true" />{busy ? 'Guardando…' : 'Guardar configuración'}</button>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => handleSaveFinanceSettings(reinversion, gananciaNegocio)}><Check size={18} aria-hidden="true" />{busy ? 'Guardando…' : 'Guardar configuración'}</button>
       </Plegable>
     </>
   )

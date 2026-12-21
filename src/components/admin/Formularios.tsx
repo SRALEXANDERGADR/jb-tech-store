@@ -6,8 +6,8 @@ import { Layer, LayerHead } from '@/components/ui'
 import { lightPhoto } from '@/lib/ancho'
 import { hasOwnPrice, optionPrice, optionStock, parseOptions, tracksOptionStock } from '@/lib/variants'
 import type { Ctx } from './contexto'
-import { cents, emptySaleLine, firstSellableOption, lotStatuses, money, nextLotFor, purchaseDraftFor, shortDate } from './modelo'
-import type { CustomerDraft, ExpenseDraft, ExpenseType, OrderDraft, OrderItem, PartnerDraft, SaleDraft } from './modelo'
+import { allocatePurchase, allocationCost, cents, emptySaleLine, firstSellableOption, lotStatuses, money, nextLotFor, purchaseDraftFor, shortDate, unallocatedLines } from './modelo'
+import type { CustomerDraft, ExpenseDraft, ExpenseType, FundAllocation, OrderDraft, OrderItem, PartnerDraft, SaleDraft } from './modelo'
 import { Aviso, Campo, Formulario, LotRow, useLast } from './piezas'
 
 export function FormCliente({ ctx }: { ctx: Ctx }) {
@@ -87,7 +87,17 @@ export function FormCompra({ ctx }: { ctx: Ctx }) {
   const tracking = ctx.editingPurchase ? purchaseTracking : product ? tracksOptionStock(product) : false
   const shown = ctx.editingPurchase ? purchaseProduct : product
   return (
-    <Formulario open={Boolean(ctx.editingPurchase)} title="Reponer (registrar compra)" subtitle="Cada compra queda como un lote con su propio costo." onClose={() => setEditingPurchase(null)} onSubmit={handleSavePurchase} busy={busy} submitLabel="Registrar compra" submitDisabled={!draft?.productId} error={ctx.editingPurchase ? error : ''}>
+    <Formulario open={Boolean(ctx.editingPurchase)} title="Reponer (registrar compra)" subtitle="Cada compra queda como un lote con su propio costo." onClose={() => setEditingPurchase(null)} onSubmit={(e) => {
+      if (ctx.editingPurchase?.extraFunds.length) {
+        const d = ctx.editingPurchase
+        const pl = d.lines.map((l) => ({ ...l, unitCost: l.unitCost !== '' ? l.unitCost : d.sameCost })).filter((l) => Number(l.quantity) > 0 && l.unitCost !== '' && Number(l.unitCost) >= 0).map((l) => ({ option: l.option, quantity: Math.round(Number(l.quantity)), unitCost: cents(l.unitCost) }))
+        const selFunds = [d.fund, ...d.extraFunds]
+        const allocs = allocatePurchase(pl, selFunds.map((f) => ({ fund: f, balance: fundBalance(f) })))
+        handleSavePurchase(e, allocs)
+      } else {
+        handleSavePurchase(e)
+      }
+    }} busy={busy} submitLabel="Registrar compra" submitDisabled={!draft?.productId} error={ctx.editingPurchase ? error : ''}>
       {draft && <>
         <p className="adm-form-intro">Pon cuántas compraste y a cuánto te salió cada una. Se suma a la existencia y se saca del dinero que elijas abajo.</p>
         <Campo label="Producto">
@@ -136,8 +146,8 @@ export function FormCompra({ ctx }: { ctx: Ctx }) {
               const left = balance - purchaseTotal
               return (
                 <label key={fund} className={`adm-choice ${draft.fund === fund ? 'is-active' : ''}`}>
-                  <input type="radio" name="purchase-fund" value={fund} checked={draft.fund === fund} onChange={() => setEditingPurchase((current) => current && { ...current, fund })} />
-                  <span><b>{fundName(fund)}</b><small className="num">Hay {money(balance)}{purchaseTotal > 0 && <> · después quedan <em className={left < 0 ? 'is-negative' : ''}>{money(left)}</em></>}</small></span>
+                  <input type="radio" name="purchase-fund" value={fund} checked={draft.fund === fund} onChange={() => setEditingPurchase((current) => current && { ...current, fund, extraFunds: [] })} />
+                  <span><b>{fundName(fund)}</b><small className="num">Hay {money(balance)}{purchaseTotal > 0 && !draft.extraFunds.length && <> · después quedan <em className={left < 0 ? 'is-negative' : ''}>{money(left)}</em></>}</small></span>
                 </label>
               )
             })}
@@ -145,8 +155,50 @@ export function FormCompra({ ctx }: { ctx: Ctx }) {
           {draft.fund.startsWith('socio:') && <p className="field-hint">Cuando se venda, lo que costó vuelve al {fundName(draft.fund).toLowerCase()} y la ganancia se divide entre los dos.</p>}
         </fieldset>
 
-        {purchaseTotal > 0 && <dl className="adm-sum"><div className="is-total"><dt>Total de la compra</dt><dd className="num">{money(purchaseTotal)}</dd></div></dl>}
-        {purchaseTotal > 0 && fundBalance(draft.fund) - purchaseTotal < 0 && <Aviso tone="warning">No alcanza: el {fundName(draft.fund).toLowerCase()} quedaría en negativo. Revisa los números o elige otro dinero.</Aviso>}
+        {(() => {
+          const primaryBalance = fundBalance(draft.fund)
+          const needsExtra = purchaseTotal > 0 && primaryBalance < purchaseTotal
+          if (!needsExtra) return purchaseTotal > 0 && <dl className="adm-sum"><div className="is-total"><dt>Total de la compra</dt><dd className="num">{money(purchaseTotal)}</dd></div></dl>
+          const allFundKeys = ['capital', 'reinversion', ...activePartners.map((stat) => `socio:${stat.partner.id}`)].filter((f) => f !== draft.fund)
+          const otherFunds = allFundKeys.filter((f) => fundBalance(f) > 0)
+          const selectedFunds = [draft.fund, ...draft.extraFunds.filter((f) => otherFunds.includes(f))]
+          const parsedLines = draft.lines
+            .map((l) => ({ ...l, unitCost: l.unitCost !== '' ? l.unitCost : draft.sameCost }))
+            .filter((l) => Number(l.quantity) > 0 && l.unitCost !== '' && Number(l.unitCost) >= 0)
+            .map((l) => ({ option: l.option, quantity: Math.round(Number(l.quantity)), unitCost: cents(l.unitCost) }))
+          const allocs = allocatePurchase(parsedLines, selectedFunds.map((f) => ({ fund: f, balance: fundBalance(f) })))
+          const allocatedTotal = allocationCost(allocs)
+          const unalloc = unallocatedLines(parsedLines, allocs)
+          const falta = purchaseTotal - allocatedTotal
+          const toggleExtra = (fund: string) => setEditingPurchase((current) => {
+            if (!current) return current
+            const has = current.extraFunds.includes(fund)
+            return { ...current, extraFunds: has ? current.extraFunds.filter((f) => f !== fund) : [...current.extraFunds, fund] }
+          })
+          return <>
+            <Aviso tone="info">No alcanza con solo el {fundName(draft.fund).toLowerCase()}. Faltan {money(purchaseTotal - primaryBalance)}.</Aviso>
+            {otherFunds.length > 0 && <fieldset className="adm-fieldset">
+              <legend>Completar con</legend>
+              <div className="adm-choices">
+                {otherFunds.map((fund) => {
+                  const checked = draft.extraFunds.includes(fund)
+                  return (
+                    <label key={fund} className={`adm-choice ${checked ? 'is-active' : ''}`}>
+                      <input type="checkbox" checked={checked} onChange={() => toggleExtra(fund)} />
+                      <span><b>{fundName(fund)}</b><small className="num">Hay {money(fundBalance(fund))}</small></span>
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>}
+            {allocs.length > 1 && <dl className="adm-sum">
+              {allocs.map((a) => <div key={a.fund}><dt>{fundName(a.fund)}</dt><dd className="num">{money(a.lines.reduce((s, l) => s + l.quantity * l.unitCost, 0))} ({a.lines.reduce((s, l) => s + l.quantity, 0)} {a.lines.reduce((s, l) => s + l.quantity, 0) === 1 ? 'unidad' : 'unidades'})</dd></div>)}
+              <div className="is-total"><dt>Total</dt><dd className="num">{money(allocatedTotal)}</dd></div>
+            </dl>}
+            {allocs.length <= 1 && <dl className="adm-sum"><div className="is-total"><dt>Total de la compra</dt><dd className="num">{money(purchaseTotal)}</dd></div></dl>}
+            {falta > 0 && <Aviso tone="warning">No alcanza ni sumando todo. Faltan {money(falta)} para {unalloc.reduce((s, l) => s + l.left, 0)} {unalloc.reduce((s, l) => s + l.left, 0) === 1 ? 'unidad' : 'unidades'}.</Aviso>}
+          </>
+        })()}
       </>}
     </Formulario>
   )

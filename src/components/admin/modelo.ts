@@ -34,7 +34,7 @@ export type ProductDraft = { id?: number; seen?: { stock: number; optionStock: b
 export type CustomerDraft = { id?: number; name: string; email: string; phone: string; address: string; notes: string }
 export type OrderDraft = { id: number; customerName: string; email: string; phone: string; address: string; notes: string; items: OrderItem[]; discount: number }
 export type PurchaseLine = { option: string; quantity: string; unitCost: string }
-export type PurchaseDraft = { productId: string; notes: string; lines: PurchaseLine[]; sameCost: string; fund: FundChoice }
+export type PurchaseDraft = { productId: string; notes: string; lines: PurchaseLine[]; sameCost: string; fund: FundChoice; extraFunds: FundChoice[]; computedAllocations?: FundAllocation[] }
 /** `partnerId`: a qué socio se le paga, o (en un retiro) de qué socio sale lo
  * que no alcance en «Puedes retirar». */
 export type ExpenseDraft = { type: ExpenseType; description: string; amount: string; partnerId: string }
@@ -107,7 +107,7 @@ export function purchaseDraftFor(product?: Product): PurchaseDraft {
   const lines = product && tracksOptionStock(product)
     ? parseOptions(product.options).map((option) => ({ option, quantity: '', unitCost: '' }))
     : [{ option: '', quantity: '1', unitCost: '' }]
-  return { productId: product ? String(product.id) : '', notes: '', lines, sameCost: '', fund: 'capital' }
+  return { productId: product ? String(product.id) : '', notes: '', lines, sameCost: '', fund: 'capital', extraFunds: [] }
 }
 
 export const FUND_LABEL: Record<'capital' | 'reinversion', string> = { capital: 'Dinero del negocio', reinversion: 'Dinero para reinvertir' }
@@ -422,4 +422,54 @@ export async function uploadFile(original: File): Promise<string> {
   form.append('file', main)
   for (const [name, file] of copies) form.append(name, file)
   return sendPhoto(form)
+}
+
+// ─── Compras con varias cajas ───
+
+export type FundAllocation = { fund: FundChoice; lines: Array<{ option: string; quantity: number; unitCost: number }> }
+
+/** Reparte las unidades de una compra entre varias cajas, asignando
+ * unidades enteras a cada una según su saldo disponible. */
+export function allocatePurchase(
+  lines: Array<{ option: string; quantity: number; unitCost: number }>,
+  funds: Array<{ fund: FundChoice; balance: number }>,
+): FundAllocation[] {
+  const result: FundAllocation[] = []
+  const remaining = lines.map((l) => ({ ...l, left: l.quantity }))
+  const balances = funds.map((f) => ({ fund: f.fund, left: f.balance }))
+  for (const fb of balances) {
+    const fundLines: FundAllocation['lines'] = []
+    for (const line of remaining) {
+      if (line.left <= 0) continue
+      if (line.unitCost <= 0) continue
+      const canAfford = Math.min(line.left, Math.floor(fb.left / line.unitCost))
+      if (canAfford > 0) {
+        fundLines.push({ option: line.option, quantity: canAfford, unitCost: line.unitCost })
+        line.left -= canAfford
+        fb.left -= canAfford * line.unitCost
+      }
+    }
+    if (fundLines.length > 0) result.push({ fund: fb.fund, lines: fundLines })
+  }
+  for (const line of remaining) {
+    if (line.left > 0 && line.unitCost <= 0) {
+      const target = result[0] ?? { fund: funds[0]?.fund ?? 'capital', lines: [] as FundAllocation['lines'] }
+      if (!result.includes(target)) result.unshift(target)
+      const existing = target.lines.find((l) => l.option === line.option)
+      if (existing) existing.quantity += line.left
+      else target.lines.push({ option: line.option, quantity: line.left, unitCost: 0 })
+      line.left = 0
+    }
+  }
+  return result
+}
+
+export function allocationCost(allocs: FundAllocation[]) {
+  return allocs.reduce((sum, a) => sum + a.lines.reduce((s, l) => s + l.quantity * l.unitCost, 0), 0)
+}
+
+export function unallocatedLines(lines: Array<{ option: string; quantity: number }>, allocs: FundAllocation[]) {
+  const allocated = new Map<string, number>()
+  for (const a of allocs) for (const l of a.lines) allocated.set(l.option, (allocated.get(l.option) ?? 0) + l.quantity)
+  return lines.filter((l) => l.quantity - (allocated.get(l.option) ?? 0) > 0).map((l) => ({ option: l.option, left: l.quantity - (allocated.get(l.option) ?? 0) }))
 }
