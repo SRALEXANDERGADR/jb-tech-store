@@ -69,7 +69,7 @@ export function Finanzas({ ctx }: { ctx: Ctx }) {
         <h2 id="adm-fin-comprar" className="adm-h2">Dinero para comprar mercancía</h2>
         <div className="adm-boxes">
           <Caja icon={Store} tone="azul" label="Dinero del negocio" value={capitalDisponible}
-            aviso={capitalDisponible < 0 ? 'Está en negativo: de esta caja salió más de lo que entró. Revisa si el capital inicial, abajo en Configuración, está bien puesto.' : undefined}
+            aviso={capitalDisponible < 0 ? 'Esta caja tiene saldo negativo. Para registrar una compra, elige otra caja con saldo suficiente o usa «Pagar con varios dineros» para repartir el importe entre otras cajas disponibles.' : undefined}
             desglose={<Desglose total="Dinero del negocio" value={capitalDisponible} renglones={[
               { label: 'Capital inicial', value: capitalInicial },
               { label: 'Volvió al vender esa mercancía', value: recuperadoCapital },
