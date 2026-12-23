@@ -32,13 +32,12 @@ Estado: **corregido, probado en local y sin publicar.** Publicar necesita la aut
 
 ## Decisiones pendientes
 - Los saldos reales se miraron solo en modo lectura el 21-dic. Hay diferencias de antes que se le informaron a Ale en el chat (no se escriben aquí: este repositorio es público). No se corrigió nada y **el capital inicial no se cambia**: Yeilin explicó que el saldo negativo del negocio viene de compras que pagó con dinero de otras cajas, pero falta saber cuánto salió de cada una.
-- **Revisado el 23-dic, solo en lectura (consola de Neon de Yeilin):** el dinero del negocio estaba en positivo hasta el 19-dic; lo dejó en negativo una sola compra de ese día, registrada entera con el dinero del negocio aunque parte se pagó con otras cajas. Falta que Yeilin diga de qué cajas salió el resto (detalle en el chat; los importes reales no van aquí). Dos productos tienen existencias que no cuadran con sus compras: uno en la papelera y otro con una unidad comprada que no aparece en existencias. Nada se corrigió.
+- **Revisado el 23-dic, solo en lectura (consola de Neon de Yeilin):** el dinero del negocio estaba en positivo hasta el 19-dic; lo dejó en negativo una sola compra de ese día, registrada entera con el dinero del negocio. Yeilin confirmó el importe: la pagó con una sola transferencia desde una cuenta donde tiene juntos el dinero de la tienda y su sueldo, así que no sabe cuánto salió de cada caja. **Consulta cerrada por Ale el 23-dic:** esa compra y los saldos se quedan como están. Dos productos tienen existencias que no cuadran con sus compras: uno en la papelera (Yeilin dijo que es la misma unidad que la ficha nueva) y otro con una unidad comprada que no aparece en existencias (sin aclarar). Ale pidió dejar el inventario histórico como está. Nada se corrigió.
 
 ## Límites conocidos
 - Los cambios de % hechos antes de publicar no se reconstruyen.
 - Cambiar el % de un socio vuelve a calcular toda su historia (ya era así).
 - Si se vuelve a la versión anterior después de registrar compras repartidas, esa versión las contaría como dinero del negocio.
-- No se ha probado la app completa contra Neon. Sí se probó en Neon, sin datos reales, lo que cambia la base (ver abajo).
 
 ## Probado en local (datos inventados)
 - Compilación, `npx tsc --noEmit` y `node demo/probar.mjs` completo: 388 de 388.
@@ -48,5 +47,6 @@ Estado: **corregido, probado en local y sin publicar.** Publicar necesita la aut
 - **Migración en Neon (23-dic), en un proyecto de prueba aparte (`jb-prueba-finanzas-cajas`, sin datos reales):** con el esquema de la versión publicada y compras y pedidos inventados del formato antiguo, se ejecutó lo que hace la app al arrancar, dos veces. Se crean las cuatro columnas, la comprobación del arranque pasa a 14 y los datos de antes quedan intactos. También funcionan en Neon el guardado de un lote repartido, el rechazo cuando otro lo cambió a la vez y la búsqueda de un socio dentro de una compra repartida.
 - **Negocio en negativo (23-dic):** con el dinero del negocio en -RD$2,503, se puede registrar una compra pagada entera con otros dineros (repartida o con uno solo), y el servidor sigue rechazando la parte que salga del negocio. Paso «Con el dinero del negocio en negativo» de `node demo/probar.mjs finanzas`.
 - Capturas de Finanzas, Socios y «Reponer» en teléfono, tableta y computadora.
+- **App completa contra Neon (23-dic), en el proyecto de prueba `jb-prueba-finanzas-cajas`:** la tienda compilada, conectada a esa base con los mismos datos inventados de la prueba local, pasó `node demo/probar.mjs finanzas` por el panel: compra repartida entre varias cajas, compra entera con otros dineros con el negocio en -RD$2,503, venta, cancelación, reactivación, corrección, papelera y restauración, con cada unidad y cada peso de vuelta a su lote y a su caja. 77 comprobaciones bien. El único fallo de la primera vuelta era del script de prueba (leía la base sin pedir texto, como sí hace la app); se repitió ese paso y pasó.
 
 `package-lock.json` y `demo/package-lock.json` salen sin guardar en Git: los creó `npm install` y no se suben.
