@@ -27,21 +27,26 @@ Estado: **corregido, probado en local y sin publicar.** Publicar necesita la aut
 - **Saldos:** gastos, retiros, pagos a socios y cambios de capital tampoco pueden dejar una caja en negativo.
 - Base de datos: una columna más, `purchases.funding`. Se crea sola.
 
+## Decisiones tomadas
+- **Reparto de la ganancia de una compra pagada entre varios (Yeilin, 23-dic-2026: «Está bien así»):** en proporción a lo que puso cada uno, y cada parte con la regla de ese dinero. Ejemplo: 1,500 suyos para reinvertir y 500 del socio (al 50%), vendido en RD$3,000: cada uno recupera lo suyo, ella gana RD$875 y el socio RD$125. La prueba «Ejemplos del cliente» de `demo/pruebas/cuentas.mjs` lo comprueba.
+
 ## Decisiones pendientes
-- **¿Cómo se reparte la ganancia de una compra pagada entre varios?** Hoy: en proporción a lo que puso cada uno, y cada parte con la regla vigente de ese dinero. No estaba definido por la clienta.
-- Los saldos reales se miraron solo en modo lectura. Hay diferencias de antes que se le informaron a Ale en el chat (no se escriben aquí: este repositorio es público). No se corrigió nada. Conviene resolverlas antes de publicar.
+- Los saldos reales se miraron solo en modo lectura el 21-dic. Hay diferencias de antes que se le informaron a Ale en el chat (no se escriben aquí: este repositorio es público). No se corrigió nada y **el capital inicial no se cambia**: Yeilin explicó que el saldo negativo del negocio viene de compras que pagó con dinero de otras cajas, pero falta saber cuánto salió de cada una.
+- **Revisar esas compras (solo lectura) quedó bloqueado el 23-dic:** el conector de Neon ya no ve la organización de Yeilin, donde está la base real. Hace falta que se recupere ese acceso para buscar qué compras quedaron cargadas al negocio y el producto con existencias descuadradas.
 
 ## Límites conocidos
 - Los cambios de % hechos antes de publicar no se reconstruyen.
 - Cambiar el % de un socio vuelve a calcular toda su historia (ya era así).
 - Si se vuelve a la versión anterior después de registrar compras repartidas, esa versión las contaría como dinero del negocio.
-- No se ha probado contra Neon: solo con la base inventada.
+- No se ha probado la app completa contra Neon. Sí se probó en Neon, sin datos reales, lo que cambia la base (ver abajo).
 
 ## Probado en local (datos inventados)
 - Compilación, `npx tsc --noEmit` y `node demo/probar.mjs` completo: 388 de 388.
 - 20,000 negocios al azar con datos de antes: las cuentas dan lo mismo que la versión publicada.
 - 16,000 operaciones al azar (comprar, vender, cancelar, corregir): no aparece ni se pierde un centavo.
 - Una base sin la columna nueva: se creó sola al abrir la tienda.
+- **Migración en Neon (23-dic), en un proyecto de prueba aparte (`jb-prueba-finanzas-cajas`, sin datos reales):** con el esquema de la versión publicada y compras y pedidos inventados del formato antiguo, se ejecutó lo que hace la app al arrancar, dos veces. Se crean las cuatro columnas, la comprobación del arranque pasa a 14 y los datos de antes quedan intactos. También funcionan en Neon el guardado de un lote repartido, el rechazo cuando otro lo cambió a la vez y la búsqueda de un socio dentro de una compra repartida.
+- **Negocio en negativo (23-dic):** con el dinero del negocio en -RD$2,503, se puede registrar una compra pagada entera con otros dineros (repartida o con uno solo), y el servidor sigue rechazando la parte que salga del negocio. Paso «Con el dinero del negocio en negativo» de `node demo/probar.mjs finanzas`.
 - Capturas de Finanzas, Socios y «Reponer» en teléfono, tableta y computadora.
 
 `package-lock.json` y `demo/package-lock.json` salen sin guardar en Git: los creó `npm install` y no se suben.

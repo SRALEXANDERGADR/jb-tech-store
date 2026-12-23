@@ -186,6 +186,25 @@ try {
     ok(luego.negocio === antes.negocio && luego.socios.Ana.caja === antes.socios.Ana.caja, 'y los saldos no cambian', { antes, luego })
   })
 
+  await paso('Con el dinero del negocio en negativo', async () => {
+    const [ana] = await escenario({ capital: 0, percent: 100, reinvertir: 1000, socios: [['Ana', 1000, 50]] })
+    await sql("insert into expenses (type, description, amount) values ('negocio', 'Prueba: negocio en negativo', $1)", [RD(2503)])
+    ok((await cajas()).negocio === -2503, 'el negocio está en -RD$2,503', await cajas())
+    await reponer({ cantidad: 1, costo: 1500 })
+    ok(!(await puedeGuardar()), 'con el dinero del negocio no deja comprar')
+    await capa().locator('button', { hasText: 'Pagar con varios dineros' }).click()
+    await montos({ 'Dinero para reinvertir': 1000, 'Capital de Ana': 500 })
+    ok(await puedeGuardar(), 'pagada toda con otros dineros, sí deja')
+    await enviar()
+    ok(resumen(await lotes()) === `1×1500 reinversion=1000+socio:${ana}=500`, 'y se guarda con esos dineros', resumen(await lotes()))
+    await reponer({ cantidad: 1, costo: 300, caja: 'Capital de Ana' })
+    ok(await puedeGuardar(), 'con un solo dinero que sí tiene saldo, también'); await enviar()
+    const c = await cajas()
+    ok(c.negocio === -2503 && c.reinvertir === 0 && c.socios.Ana.capital === 200, 'el negocio sigue igual y los otros bajan lo suyo', c)
+    const r = await repetir({ ...peticion, body: peticion.body.replace(/[0-9a-f]{32}/, '7'.repeat(32)).replace('socio:' + ana, 'capital') })
+    ok(r.texto.includes('No alcanza') && (await lotes()).length === 2, 'el servidor sigue rechazando una compra con el dinero del negocio', r.texto.slice(0, 160))
+  })
+
   await paso('Gastos, pagos y configuración tampoco dejan en negativo', async () => {
     const [ana] = await escenario({ capital: 1000, percent: 0, socios: [['Ana', 1000, 50]] })
     await venta({ gana: 1000 })
