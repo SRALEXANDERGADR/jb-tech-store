@@ -1,7 +1,7 @@
 // Ejecuta todas las pruebas contra la tienda de esta computadora y enseña el
 // resultado de cada una. Antes hay que encenderla:  node demo/iniciar.mjs
 //   node demo/probar.mjs            todas
-//   node demo/probar.mjs tienda     solo un grupo: tienda, detalles, atras, panel, teclado, app, instalar
+//   node demo/probar.mjs tienda     solo un grupo: tienda, detalles, atras, panel, cuentas, finanzas, teclado, app, instalar
 // Deja el resultado en demo/resultados.txt. No toca nada real ni envía mensajes.
 import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -14,6 +14,8 @@ const GRUPOS = [
   ['panel', 'Panel en teléfono (390 px)', 'panel.mjs', '390'],
   ['panel', 'Panel en tableta (768 px)', 'panel.mjs', '768'],
   ['panel', 'Panel en computadora (1366 px)', 'panel.mjs', '1366'],
+  ['cuentas', 'Las cuentas del dinero, con operaciones al azar', 'cuentas.mjs'],
+  ['finanzas', 'Cajas, socios y % de reinversión', 'finanzas.mjs'],
   ['teclado', 'Panel solo con el teclado', 'teclado.mjs'],
   ['app', 'Fotos, instalación y avisos simulados', 'app.mjs'],
   ['instalar', '«Instalar la app» en cada teléfono y navegador', 'instalar.mjs'],

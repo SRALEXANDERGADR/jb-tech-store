@@ -14,6 +14,8 @@ Lee todo antes de tocar nada. (Este repo es PÚBLICO: aquí nunca van contraseñ
 - Archivos principales:
   - `src/lib/store.ts`: todas las funciones del servidor (pedidos, productos, compras/lotes FIFO, Finanzas, notificaciones).
   - `src/lib/inventario.ts`: existencias, lotes FIFO y cajas (dueña, reinversión, socios), calculados en memoria y guardados de una vez. Ver «Pedidos e inventario en un solo paso».
+  - `src/lib/dinero.ts`: las cuentas de Finanzas y Socios (funciones puras). Las usan el panel y el servidor.
+  - `src/lib/cajas.ts`: lee el dinero de cada caja en el servidor antes de guardar una compra.
   - `src/lib/variants.ts`: precio y cantidad por opción (lo usan la tienda, el panel y el servidor).
   - `src/lib/fotos.ts`: subir y borrar fotos (R2; GitHub como respaldo y para las fotos viejas).
   - `src/lib/push.ts`: notificaciones push (Web Push hecho a mano con WebCrypto, probado contra el ejemplo oficial del RFC 8291).
@@ -187,3 +189,20 @@ Las cuentas no cambiaron: se repitieron 896 operaciones al azar en la versión a
 - En un aparato con JB Admin instalada, Chrome puede no ofrecer instalar la tienda, porque la app del panel abarca todo el sitio (`scope: "/"`, decisión del dueño; ver el punto 5).
 - En Chrome de iPhone la opción sale en Compartir (junto a la dirección), no en los tres puntos, y la pone el propio iPhone para cualquier página: la tienda no puede ni activarla ni quitarla.
 - Pruebas: `node demo/probar.mjs instalar`.
+
+## Compras con varias cajas, ganancia a capital y % de reinversión (rama `claude/project-thread-37vjcx`, publicada el 23 de diciembre de 2026 con autorización del dueño)
+**Para volver atrás:** la versión anterior es `6912994`. Esto entró en un solo commit de unión: se deshace con `git revert -m 1 <ese commit>` y un push a `main`. Al arrancar, esta versión añadió cuatro columnas (`purchases.request_key`, `purchases.funding`, `expenses.to_capital`, `orders.reinvest_percent`); la versión anterior las ignora. Respaldo de la base justo antes de publicar: rama `respaldo-antes-finanzas-cajas-20261223` del proyecto de Neon (no se borra sola). El saldo negativo del dinero del negocio de ese día viene de una compra del 19-dic pagada con una sola transferencia; Yeilin no sabe el reparto y se dejó como estaba.
+Pruebas: `node demo/probar.mjs cuentas` (operaciones al azar, sin navegador) y `node demo/probar.mjs finanzas` (por pantalla; guarda aparte los datos de la prueba local y los devuelve al terminar). Donde esta sección y las de Finanzas o Socios de arriba no coincidan, vale esta.
+
+- **Las cuentas están en `src/lib/dinero.ts`** (`calcularDinero`). `cuentas.ts` las usa para el panel y `cajas.ts` para el servidor. Si cambia una fórmula, se cambia ahí una sola vez.
+- **Cajas** (`Caja` en `dinero.ts`): `capital` (negocio), `reinversion`, `retirar` (lo de la dueña en «Puedes retirar»), `socio:<id>` (capital del socio) y `ganancia:<id>` (lo que se le debe de su ganancia). El capital y la ganancia de un socio son dos cajas distintas; las dos juntas son «Su dinero ahora».
+- **Pagar con varios dineros:** en «Reponer» se escribe cuánto sale de cada uno, también para una sola unidad. El lote queda con `fund = 'mixto'` y `purchases.funding = [{ fund, amount, left }]` (lo que puso cada caja y lo que falta por vender). Con una sola caja se guarda como siempre y `funding` queda vacío.
+- **Cada venta guarda sus orígenes** (`items[].sources`: lote, unidades y cuánto había puesto cada caja). Al cancelar, corregir o borrar, cada peso vuelve a su lote y a su caja. `Share`, `shrinkPool` y `withShares` ya no existen: ahora son `lineSources`, `removeUnits`, `dealSources` y `withSources`. `reinvQty`, `reinvCost` y `partnerShares` se siguen escribiendo, pero si hay `sources`, manda `sources`. El costo exacto de una línea es `costoDeLinea(item)`, no `cost × quantity`.
+- **Ganancia de una compra repartida (confirmada por Yeilin el 23-dic-2026):** se divide en proporción a lo que puso cada caja y cada parte sigue la regla de esa caja: negocio → % de reinversión; reinvertir y «Puedes retirar» → 100% de la dueña; capital o ganancia del socio → se divide según el % del socio. Ejemplo aceptado por ella: compra de RD$2,000 (1,500 suyos para reinvertir y 500 del socio, que se lleva el 50%) vendida en RD$3,000: cada uno recupera lo que puso, ella gana RD$875 y el socio RD$125. Está en un solo sitio: `cajasDeLinea`.
+- Las compras de antes con dinero de un socio podían gastar también su ganancia. Socios lo explica (`adelantado`) y no deja gastarla otra vez.
+- **Ninguna compra, gasto, retiro o pago puede dejar una caja en negativo,** ni bajar el capital inicial o lo que invirtió un socio por debajo de lo ya usado. El botón se apaga y, además, el servidor comprueba el saldo al guardar. Cancelar una venta sí se permite siempre. Antes solo salía un aviso. Una caja que ya esté en negativo no puede comprar hasta que vuelva a tener dinero.
+- **Clave de cada compra** (`purchases.request_key`): repetir el envío no la registra dos veces.
+- **Pasar la ganancia de un socio a su capital** (`capitalizePartnerProfit`): sube `partners.capital` y anota un gasto `socio` con `expenses.to_capital = true`, las dos cosas juntas. No es dinero entregado: Socios lo dice aparte. Borrar ese movimiento en Gastos vuelve a bajar el capital.
+- **Cambiar el % que se reinvierte** (`saveFinanceSettings`): los pedidos ya pagados se marcan con el % que tenían (`orders.reinvest_percent`; vacío = el actual). Lo ganado antes no se mueve, ni al cancelar o corregir después una de esas ventas. Un pedido viejo que se paga después del cambio entra con el % nuevo. Los cambios de % hechos antes de publicar esto no se reconstruyen.
+- `saveContent` («Textos») ignora `capitalInicial` y `reinvestPercent`: solo se cambian en Finanzas.
+- `saveTogether` acepta `locks` y `checks`. Para lo que dependa del saldo de una caja, usa `candadoDinero()` y `sigueIgual`.

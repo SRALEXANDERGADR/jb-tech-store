@@ -19,57 +19,97 @@ import type { SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { db } from '../../db'
 import { orders, products, purchases } from '../../db/schema'
+import { cajaDelLote, cajasDeLinea, sacarAportes, splitByWeight } from './dinero'
+import type { Aporte, Origen } from './dinero'
 import { lineName, normalizeVariants, optionStock, parseOptions, resolveOption, tracksOptionStock } from './variants'
 
 type PartnerShare = { partnerId: number; qty: number; cost: number }
-export type OrderItem = { id: number; name: string; price: number; quantity: number; cost: number; option?: string; warranty?: string; reinvCost?: number; reinvQty?: number; partnerShares?: PartnerShare[] }
+export type OrderItem = { id: number; name: string; price: number; quantity: number; cost: number; option?: string; warranty?: string; reinvCost?: number; reinvQty?: number; partnerShares?: PartnerShare[]; sources?: Origen[] }
 export type ProductRow = typeof products.$inferSelect
 export type PurchaseRow = typeof purchases.$inferSelect
 type OrderRow = typeof orders.$inferSelect
 
 // ───────────────────────────────────────────────────────────────────────
-// CAJAS — cada unidad vendida salió de un lote pagado con una "caja": el
-// dinero del negocio ('capital'), el dinero para reinvertir ('reinversion')
-// o el dinero de un socio ('socio:<id>'). Una línea de pedido guarda cuántas
-// unidades (y cuánto costaron EN TOTAL) salieron de cada caja que no sea la
-// del negocio; el resto es del negocio.
+// ORÍGENES — cada unidad vendida salió de un lote, y ese lote lo pagó una o
+// varias cajas (ver `Caja` en dinero.ts). Una línea de pedido guarda en
+// `sources` de qué lotes salieron sus unidades y cuánto había puesto cada caja
+// en ellas: así, al cancelar o corregir, cada unidad vuelve a SU lote y cada
+// peso a SU caja, sin aproximar.
 // ───────────────────────────────────────────────────────────────────────
-export type Share = { key: string; qty: number; cost: number }
 
-/** Lo que costaron unas unidades vendidas: el total y lo que salió de cada
- * caja que no es la del negocio. */
-export type TakenCost = { cost: number; shares: Share[] }
-
-function fundKey(batch: Pick<PurchaseRow, 'fund' | 'partnerId'>) {
-  if (batch.fund === 'reinversion') return 'reinversion'
-  if (batch.fund === 'socio' && batch.partnerId) return `socio:${batch.partnerId}`
-  return 'capital'
+/** Los orígenes de una línea ya guardada. Las ventas de antes no los tienen:
+ * se sabe de qué caja salió cada unidad, pero no de qué lote (`lot: -1`). */
+export function lineSources(item: OrderItem): Origen[] {
+  if (item.sources) return item.sources.map((source) => ({ ...source, parts: source.parts.map((part) => ({ ...part })) }))
+  return cajasDeLinea(item).map((caja) => ({ lot: -1, qty: caja.units, parts: [{ fund: caja.fund, amount: Math.max(0, caja.cost) }] }))
 }
 
-export function addShare(shares: Share[], key: string, qty: number, cost: number) {
-  if (key === 'capital' || qty <= 0) return
-  const found = shares.find((share) => share.key === key)
-  if (found) { found.qty += qty; found.cost += cost } else shares.push({ key, qty, cost })
-}
+const costOf = (sources: Origen[]) => sources.reduce((sum, source) => sum + source.parts.reduce((acc, part) => acc + part.amount, 0), 0)
 
-/** Las cajas de una línea de pedido ya guardada. */
-export function lineShares(item: OrderItem): Share[] {
-  const shares: Share[] = []
-  addShare(shares, 'reinversion', Math.min(item.quantity, Math.max(0, item.reinvQty ?? 0)), Math.max(0, item.reinvCost ?? 0))
-  for (const part of item.partnerShares ?? []) addShare(shares, `socio:${part.partnerId}`, Math.max(0, part.qty), Math.max(0, part.cost))
-  return shares
-}
-
-/** Línea de pedido con sus cajas (solo se guarda lo que haya). */
-export function withShares(item: OrderItem, shares: Share[]): OrderItem {
-  const { reinvCost: _reinvCost, reinvQty: _reinvQty, partnerShares: _partnerShares, ...rest } = item
-  const next: OrderItem = { ...rest }
-  const reinv = shares.find((share) => share.key === 'reinversion')
-  if (reinv && reinv.qty > 0) { next.reinvCost = reinv.cost; next.reinvQty = reinv.qty }
-  const partnerShares = shares.filter((share) => share.key.startsWith('socio:') && share.qty > 0)
-    .map((share) => ({ partnerId: Number(share.key.slice(6)), qty: share.qty, cost: share.cost }))
-  if (partnerShares.length) next.partnerShares = partnerShares
+/** Línea de pedido con sus orígenes y su costo por unidad. También deja los
+ * campos de antes (`reinvQty`, `partnerShares`…) para las unidades de una sola
+ * caja: si hubiera que volver a la versión anterior, los seguiría entendiendo. */
+export function withSources(item: OrderItem, sources: Origen[]): OrderItem {
+  const { reinvCost: _reinvCost, reinvQty: _reinvQty, partnerShares: _partnerShares, sources: _sources, ...rest } = item
+  const next: OrderItem = { ...rest, cost: Math.round(costOf(sources) / Math.max(1, item.quantity)) }
+  const partners = new Map<number, PartnerShare>()
+  for (const { qty, parts } of sources) {
+    if (parts.length !== 1) continue
+    const [{ fund, amount }] = parts
+    if (fund === 'reinversion') { next.reinvCost = (next.reinvCost ?? 0) + amount; next.reinvQty = (next.reinvQty ?? 0) + qty }
+    else if (fund.startsWith('socio:')) {
+      const partnerId = Number(fund.slice(6))
+      const share = partners.get(partnerId) ?? { partnerId, qty: 0, cost: 0 }
+      partners.set(partnerId, { partnerId, qty: share.qty + qty, cost: share.cost + amount })
+    }
+  }
+  if (partners.size) next.partnerShares = [...partners.values()]
+  // Una venta de antes que no cambió se queda como estaba.
+  if (sources.some((source) => source.lot >= 0)) next.sources = sources
   return next
+}
+
+/** Aparta `quantity` unidades de un origen, con su parte exacta del dinero. */
+function cutSource(source: Origen, quantity: number): Origen {
+  const total = source.parts.reduce((sum, part) => sum + part.amount, 0)
+  const cut = { lot: source.lot, qty: quantity, parts: sacarAportes(source.parts, quantity >= source.qty ? total : Math.round((total * quantity) / source.qty)) }
+  source.qty -= quantity
+  return cut
+}
+
+/** Quita `quantity` unidades de unos orígenes (las que se quitan salen de la
+ * lista). Primero las últimas que salieron del inventario; las de antes de
+ * guardar el lote, repartidas entre sus cajas en proporción. */
+export function removeUnits(sources: Origen[], quantity: number): { kept: Origen[]; removed: Origen[] } {
+  const kept = sources.map((source) => ({ ...source, parts: source.parts.map((part) => ({ ...part })) }))
+  const removed: Origen[] = []
+  let left = quantity
+  for (const source of [...kept].reverse()) {
+    if (source.lot < 0 || left <= 0) continue
+    const take = Math.min(left, source.qty)
+    removed.push(cutSource(source, take))
+    left -= take
+  }
+  const old = kept.filter((source) => source.lot < 0)
+  const takes = splitByWeight(Math.min(left, old.reduce((sum, source) => sum + source.qty, 0)), old.map((source) => source.qty))
+  old.forEach((source, index) => { if (takes[index] > 0) removed.push(cutSource(source, takes[index])) })
+  return { kept: kept.filter((source) => source.qty > 0), removed }
+}
+
+/** Reparte unos orígenes entre varias líneas del mismo producto y opción. */
+export function dealSources(sources: Origen[], quantities: number[]): Origen[][] {
+  const queue = sources.map((source) => ({ ...source, parts: source.parts.map((part) => ({ ...part })) }))
+  return quantities.map((quantity) => {
+    const line: Origen[] = []
+    let left = quantity
+    while (left > 0 && queue.length) {
+      const take = Math.min(left, queue[0].qty)
+      line.push(cutSource(queue[0], take))
+      left -= take
+      if (queue[0].qty <= 0) queue.shift()
+    }
+    return line
+  })
 }
 
 // ───────────────────────────────────────────────────────────────────────
@@ -147,35 +187,59 @@ export function syncCurrentCost(inventory: Inventory, productId: number) {
   if (product && next) product.cost = next.unitCost
 }
 
-// Consume del lote más viejo primero (FIFO) para vender `quantity`
-// unidades y devuelve el costo total (centavos) de esa cantidad, y cuánto
-// de eso salió de cada caja (reinversión o socios). Si no hay
-// suficiente cantidad registrada en lotes, usa fallbackCost para lo que
-// falte (como dinero del negocio), para no bloquear la venta.
-function consumeFifoCost(inventory: Inventory, product: ProductRow, option: string, quantity: number): TakenCost {
+/** Saca unidades de un lote y dice cuánto había puesto cada caja en ellas. */
+export function takeFromLot(lot: PurchaseRow, quantity: number): Aporte[] {
+  const amount = quantity * lot.unitCost
+  lot.remainingQuantity -= quantity
+  if (!lot.funding?.length) return [{ fund: cajaDelLote(lot), amount }]
+  const left = lot.funding.map((part) => ({ fund: part.fund, amount: part.left }))
+  const taken = sacarAportes(left, amount)
+  lot.funding = lot.funding.map((part, index) => ({ ...part, left: left[index].amount }))
+  return taken
+}
+
+/** Devuelve unidades a un lote. `parts` es lo que había puesto cada caja en
+ * ellas; si no se sabe, se devuelve en proporción a lo ya vendido. */
+function putInLot(lot: PurchaseRow, quantity: number, parts?: Aporte[]) {
+  lot.remainingQuantity += quantity
+  if (!lot.funding?.length) return
+  const back = parts ?? sacarAportes(lot.funding.map((part) => ({ fund: part.fund, amount: part.amount - part.left })), quantity * lot.unitCost)
+  lot.funding = lot.funding.map((part) => ({ ...part, left: part.left + (back.find((item) => item.fund === part.fund)?.amount ?? 0) }))
+}
+
+// Consume del lote más viejo primero (FIFO) para vender `quantity` unidades y
+// devuelve de qué lotes salieron y qué cajas los habían pagado. Si no hay
+// suficiente cantidad registrada en lotes, usa fallbackCost para lo que falte
+// (como dinero del negocio), para no bloquear la venta.
+function consumeFifoCost(inventory: Inventory, product: ProductRow, option: string, quantity: number): Origen[] {
   let remaining = quantity
-  const taken: TakenCost = { cost: 0, shares: [] }
+  const taken: Origen[] = []
   for (const lot of lotsFor(inventory, product, option)) {
     if (remaining <= 0) break
     const take = Math.min(remaining, Math.max(0, lot.remainingQuantity))
     if (take <= 0) continue
-    taken.cost += take * lot.unitCost
-    addShare(taken.shares, fundKey(lot), take, take * lot.unitCost)
+    taken.push({ lot: lot.id, qty: take, parts: takeFromLot(lot, take) })
     remaining -= take
-    lot.remainingQuantity -= take
   }
-  if (remaining > 0) taken.cost += remaining * fallbackCost(inventory, product, option)
+  if (remaining > 0) taken.push({ lot: 0, qty: remaining, parts: [{ fund: 'capital', amount: remaining * fallbackCost(inventory, product, option) }] })
   syncCurrentCost(inventory, product.id)
   return taken
 }
 
 /** Devuelve unidades a los lotes de los que salieron (pedido cancelado o
- * editado a menos unidades): primero al lote más reciente que ya se había
- * empezado a vender, luego a los anteriores — el reverso de consumeFifoCost.
- * Las unidades de cada caja (`shares`: reinversión o un socio) vuelven a
- * lotes de esa misma caja, y las demás a lotes del negocio; lo que no quepa
- * ahí va a cualquier lote con espacio. */
-function returnToFifo(inventory: Inventory, product: ProductRow, option: string, quantity: number, shares: Share[]) {
+ * editado a menos unidades). Las que no tenían lote no vuelven a ninguno. De
+ * las ventas de antes solo se sabe la caja: van al lote más reciente de esa
+ * caja que ya se había empezado a vender y luego a los anteriores (el reverso
+ * de consumeFifoCost); lo que no quepa va a cualquier lote con espacio. */
+function returnToFifo(inventory: Inventory, product: ProductRow, option: string, sources: Origen[]) {
+  let left = 0
+  const old: Origen[] = []
+  for (const source of sources) {
+    if (source.lot === 0) continue
+    const lot = inventory.lots.find((item) => item.id === source.lot && item.productId === product.id)
+    if (lot && lot.quantity - lot.remainingQuantity >= source.qty) putInLot(lot, source.qty, source.parts)
+    else old.push(source)
+  }
   const lots = lotsFor(inventory, product, option).filter((lot) => lot.remainingQuantity < lot.quantity).reverse()
   const fill = (list: PurchaseRow[], amount: number) => {
     let remaining = amount
@@ -183,19 +247,12 @@ function returnToFifo(inventory: Inventory, product: ProductRow, option: string,
       if (remaining <= 0) break
       const add = Math.min(lot.quantity - lot.remainingQuantity, remaining)
       if (add <= 0) continue
-      lot.remainingQuantity += add
+      putInLot(lot, add)
       remaining -= add
     }
     return remaining
   }
-  let left = 0
-  let pending = quantity
-  for (const share of shares) {
-    const amount = Math.min(pending, Math.max(0, share.qty))
-    pending -= amount
-    left += fill(lots.filter((lot) => fundKey(lot) === share.key), amount)
-  }
-  left += fill(lots.filter((lot) => fundKey(lot) === 'capital'), pending)
+  for (const source of old) left += fill(lots.filter((lot) => !lot.funding?.length && source.parts.some((part) => part.fund === cajaDelLote(lot))), source.qty)
   fill(lots, left)
 }
 
@@ -216,11 +273,10 @@ export function changeStock(inventory: Inventory, productId: number, option: str
   product.stock = Math.max(0, product.stock + delta)
 }
 
-/** Saca `quantity` unidades del inventario (FIFO) y devuelve su costo
- * total (y lo que salió de cada caja). Falla con un mensaje
- * claro si no hay suficientes. */
-export function takeStock(inventory: Inventory, productId: number, option: string, quantity: number, label: string): TakenCost {
-  if (quantity <= 0) return { cost: 0, shares: [] }
+/** Saca `quantity` unidades del inventario (FIFO) y devuelve de qué lotes
+ * salieron. Falla con un mensaje claro si no hay suficientes. */
+export function takeStock(inventory: Inventory, productId: number, option: string, quantity: number, label: string): Origen[] {
+  if (quantity <= 0) return []
   const product = inventory.products.get(productId)
   if (!product) throw new Error(`El producto ${label} ya no existe.`)
   if (tracksOptionStock(product) && !option) throw new Error(`Elige la opción (color/diseño) de ${product.name}.`)
@@ -231,13 +287,13 @@ export function takeStock(inventory: Inventory, productId: number, option: strin
   return taken
 }
 
-/** Devuelve `quantity` unidades al inventario y a sus lotes (`shares` dice
- * cuántas de ellas habían salido de cada caja que no es la del negocio). */
-export function returnStock(inventory: Inventory, productId: number, option: string, quantity: number, shares: Share[] = []) {
+/** Devuelve unas unidades al inventario y a los lotes de los que salieron. */
+export function returnStock(inventory: Inventory, productId: number, option: string, sources: Origen[]) {
+  const quantity = sources.reduce((sum, source) => sum + source.qty, 0)
   if (quantity <= 0) return
   const product = inventory.products.get(productId)
   if (!product) return // el producto se eliminó definitivamente: no hay a dónde devolver
-  returnToFifo(inventory, product, option, quantity, shares)
+  returnToFifo(inventory, product, option, sources)
   changeStock(inventory, productId, option, quantity)
   syncCurrentCost(inventory, productId)
 }
@@ -273,7 +329,7 @@ export function itemOption(inventory: Inventory, item: { id: number; name: strin
 
 /** Devuelve al inventario (y a su lote/caja) las unidades de un pedido. */
 export function releaseOrderStock(inventory: Inventory, items: OrderItem[]) {
-  for (const item of items) returnStock(inventory, item.id, itemOption(inventory, item), item.quantity, lineShares(item))
+  for (const item of items) returnStock(inventory, item.id, itemOption(inventory, item), lineSources(item))
 }
 
 /** Vuelve a sacar del inventario las unidades de un pedido (si todavía hay).
@@ -284,53 +340,7 @@ export function retakeOrderStock(inventory: Inventory, items: OrderItem[]): Orde
   checkAvailability(inventory, lines)
   return items.map((item, index) => {
     const { option } = lines[index]
-    const taken = takeStock(inventory, item.id, option, item.quantity, item.name)
-    return withShares({ ...item, option, cost: Math.round(taken.cost / Math.max(1, item.quantity)) }, taken.shares)
-  })
-}
-
-/** Unidades de un mismo producto+opción dentro de un pedido, con lo que
- * costaron en total y lo que salió de cada caja que no es la del negocio. */
-export type CostPool = { quantity: number; cost: number; shares: Share[] }
-
-/** Deja el grupo en `quantity` unidades (menos que antes): las que salen se
- * reparten entre las cajas en la misma proporción que tenía, y el costo de
- * cada caja baja en proporción. Devuelve también cuántas de las que salen
- * eran de cada caja (para devolverlas a sus lotes). */
-export function shrinkPool(pool: CostPool, quantity: number): { kept: CostPool; removedShares: Share[] } {
-  const capitalQty = Math.max(0, pool.quantity - pool.shares.reduce((sum, share) => sum + share.qty, 0))
-  const capitalCost = Math.max(0, pool.cost - pool.shares.reduce((sum, share) => sum + share.cost, 0))
-  if (quantity <= 0 || pool.quantity <= 0) return { kept: { quantity: 0, cost: 0, shares: [] }, removedShares: pool.shares.map((share) => ({ ...share })) }
-  const buckets = [...pool.shares.map((share) => ({ ...share })), { key: 'capital', qty: capitalQty, cost: capitalCost }]
-  const removedParts = splitByWeight(pool.quantity - quantity, buckets.map((bucket) => bucket.qty))
-  const keptShares: Share[] = []
-  const removedShares: Share[] = []
-  let keptCost = 0
-  buckets.forEach((bucket, index) => {
-    const keptQty = bucket.qty - removedParts[index]
-    const cost = bucket.qty > 0 ? Math.round((bucket.cost * keptQty) / bucket.qty) : 0
-    keptCost += cost
-    if (bucket.key !== 'capital') {
-      if (keptQty > 0) keptShares.push({ key: bucket.key, qty: keptQty, cost })
-      if (removedParts[index] > 0) removedShares.push({ key: bucket.key, qty: removedParts[index], cost: bucket.cost - cost })
-    }
-  })
-  return { kept: { quantity, cost: keptCost, shares: keptShares }, removedShares }
-}
-
-/** Reparte `total` según los pesos, redondeando sobre lo acumulado para que
- * la suma de las partes dé exacto el total (y ninguna parte pase de su peso
- * cuando el total no pasa de la suma de los pesos). */
-export function splitByWeight(total: number, weights: number[]): number[] {
-  const sum = weights.reduce((acc, weight) => acc + weight, 0)
-  let accWeight = 0
-  let previous = 0
-  return weights.map((weight) => {
-    accWeight += weight
-    const upTo = sum > 0 ? Math.round((total * accWeight) / sum) : 0
-    const part = upTo - previous
-    previous = upTo
-    return part
+    return withSources({ ...item, option }, takeStock(inventory, item.id, option, item.quantity, item.name))
   })
 }
 
@@ -348,6 +358,10 @@ export type Step<T> = {
   /** Producto que se va a editar a mano (como se leyó): sus cantidades. */
   product?: ProductRow
   writes?: Write[]
+  /** Consultas que reservan algo más antes de comprobar (ver cajas.ts). */
+  locks?: Write[]
+  /** Otras condiciones que tienen que seguir cumpliéndose al guardar. */
+  checks?: SQL[]
   /** Respuesta final. Recibe lo que devolvió la última escritura. */
   done: (saved: unknown) => T
 }
@@ -383,8 +397,8 @@ function sameStock(row: ProductRow, byOption: boolean): SQL {
 
 function batchFor(step: Step<unknown>): Write[] {
   const { inventory, order, product } = step
-  const locks: Write[] = []
-  const checks: SQL[] = []
+  const locks: Write[] = [...(step.locks ?? [])]
+  const checks: SQL[] = [...(step.checks ?? [])]
   const changes: Write[] = []
   if (order) {
     locks.push(db.select({ id: orders.id }).from(orders).where(eq(orders.id, order.id)).for('update'))
@@ -412,8 +426,8 @@ function batchFor(step: Step<unknown>): Write[] {
     }
     for (const row of changedLots) {
       const old = inventory.before.lots.get(row.id)!
-      checks.push(sql`exists (select 1 from ${purchases} where ${purchases.id} = ${row.id} and ${purchases.quantity} = ${old.quantity} and ${purchases.remainingQuantity} = ${old.remainingQuantity})`)
-      changes.push(db.update(purchases).set({ remainingQuantity: row.remainingQuantity }).where(eq(purchases.id, row.id)))
+      checks.push(sql`exists (select 1 from ${purchases} where ${purchases.id} = ${row.id} and ${purchases.quantity} = ${old.quantity} and ${purchases.remainingQuantity} = ${old.remainingQuantity} and ${purchases.funding} is not distinct from ${old.funding ? JSON.stringify(old.funding) : null}::jsonb)`)
+      changes.push(db.update(purchases).set({ remainingQuantity: row.remainingQuantity, funding: row.funding }).where(eq(purchases.id, row.id)))
     }
   }
   return [...locks, ...(checks.length ? [stillTheSame(checks)] : []), ...changes, ...(step.writes ?? [])]

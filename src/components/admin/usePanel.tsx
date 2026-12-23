@@ -4,19 +4,21 @@
 import { useEffect, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import {
-  checkSession, coverWithdrawalsWithPartner, deleteCustomer, deleteExpense, deleteOrder, deleteProduct, deletePurchase,
+  capitalizePartnerProfit, checkSession, coverWithdrawalsWithPartner, deleteCustomer, deleteExpense, deleteOrder, deleteProduct, deletePurchase,
   getAdminData, login, logout, purgeCustomer, purgeOrder, purgeProduct, recordExpense, recordManualSale, recordPurchase, removePartner,
-  restoreCustomer, restoreOrder, restoreProduct, saveContent, saveCustomer, savePartner, saveProduct, splitPurchase, updateOrder, updateOrderStatus,
+  restoreCustomer, restoreOrder, restoreProduct, saveContent, saveCustomer, saveFinanceSettings, savePartner, saveProduct, splitPurchase, updateOrder, updateOrderStatus,
 } from '@/lib/store'
 import { errorText } from '@/lib/errores'
 import { invoiceImage } from '@/lib/invoiceImage'
 import { optionFromName } from '@/lib/variants'
+import { aportesDelLote, cajaEnFrase, socioDeCaja } from '@/lib/dinero'
+import type { Aporte, LineaCompra } from '@/lib/dinero'
 import { textosAlDia } from '@/lib/textosTienda'
 import { trasCerrarCapas } from '@/components/atras'
 import { useConfirm, useToast } from '@/components/ui'
 import { ensurePushActive, setAdminManifest } from './AppAvisos'
 import {
-  TAB_IDS, buildInvoiceDoc, cents, emptyDraft, emptyExpenseDraft, emptySaleLine, fundNameFor, loadJsPdf, lotFund, money, purchaseDraftFor, toDraft, toMoneyInput, uploadFile,
+  TAB_IDS, buildInvoiceDoc, cents, emptyDraft, emptyExpenseDraft, emptySaleLine, enLista, loadJsPdf, money, purchaseDraftFor, toDraft, toMoneyInput, uploadFile,
 } from './modelo'
 import type {
   AdminData, CatalogFilter, Customer, CustomerDraft, Expense, ExpenseDraft, ExpenseSplit, OptionDraft, Order, OrderDraft, OrderFilter, Partner, PartnerDraft,
@@ -354,44 +356,46 @@ export function usePanel() {
     setEditingPurchase((current) => current && { ...current, lines: current.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) })
   }
 
-  async function handleSavePurchase(event: FormEvent<HTMLFormElement>) {
+  async function handleSavePurchase(event: FormEvent<HTMLFormElement>, plan: { lines: LineaCompra[]; funds: Aporte[]; ready: boolean }) {
     event.preventDefault()
     if (!editingPurchase) return
-    const lines = editingPurchase.lines
-      .map((line) => ({ ...line, unitCost: line.unitCost !== '' ? line.unitCost : editingPurchase.sameCost }))
-      .filter((line) => Number(line.quantity) > 0)
+    const draft = editingPurchase
+    const lines = draft.lines.map((line) => ({ ...line, unitCost: line.unitCost !== '' ? line.unitCost : draft.sameCost })).filter((line) => Number(line.quantity) > 0)
     if (!lines.length) { setError('Pon cuántas unidades compraste (al menos 1).'); return }
     if (lines.some((line) => line.unitCost === '' || Number(line.unitCost) < 0)) { setError('Pon el costo por unidad de cada compra.'); return }
-    const draft = editingPurchase
+    if (!plan.ready) { setError('Lo que sale de cada dinero no cuadra con el total de la compra.'); return }
     await withBusy(async () => {
-      const partnerId = draft.fund.startsWith('socio:') ? Number(draft.fund.slice(6)) : undefined
-      const result = await recordPurchase({ data: {
-        productId: Number(draft.productId),
-        notes: draft.notes,
-        fund: partnerId ? 'socio' : draft.fund === 'reinversion' ? 'reinversion' : 'capital',
-        partnerId,
-        lines: lines.map((line) => ({ option: line.option, quantity: Math.round(Number(line.quantity)), unitCost: cents(line.unitCost) })),
-      } })
-      setEditingPurchase(null)
-      const paidWith = result.fund === 'reinversion' ? ' con el dinero para reinvertir' : result.fund === 'socio' ? ` con el dinero de ${result.partnerName}` : ''
-      setNotice(result.lots > 1 ? `Listo: se registraron ${result.lots} compras (una por opción) por ${money(result.total)}${paidWith}.` : `Listo: compra registrada por ${money(result.total)}${paidWith}.`)
+      try {
+        const result = await recordPurchase({ data: { productId: Number(draft.productId), notes: draft.notes, token: draft.token, lines: plan.lines, funds: plan.funds.map(({ fund, amount }) => ({ fund, amount })) } })
+        setEditingPurchase(null)
+        const partnerNames = new Map(data?.partners.map((partner) => [partner.id, partner.name]))
+        const names = result.funds.map((fund) => cajaEnFrase(fund, partnerNames.get(socioDeCaja(fund))))
+        const paidWith = names.length === 1 && result.funds[0] === 'capital' ? '' : ` con ${enLista(names)}`
+        setNotice(result.repeated ? `Esa compra ya había quedado registrada por ${money(result.total)}${paidWith}: no se registró otra vez.`
+          : result.lots > 1 ? `Listo: compra registrada por ${money(result.total)}${paidWith}, en ${result.lots} lotes.`
+          : `Listo: compra registrada por ${money(result.total)}${paidWith}.`)
+      } catch (caught) {
+        // Los saldos pudieron cambiar desde otro aparato: se vuelven a leer.
+        await refresh().catch(() => {})
+        throw caught
+      }
     })
   }
 
   async function confirmDeletePurchase(purchase: Purchase) {
     const sold = purchase.quantity - purchase.remainingQuantity
     const partnerNames = new Map((data?.partners ?? []).map((partner) => [partner.id, partner.name]))
-    const pocket = fundNameFor(lotFund(purchase), partnerNames).replace(/^Dinero/, 'dinero')
+    const vuelven = enLista(aportesDelLote(purchase).filter((part) => part.left > 0).map((part) => `${money(part.left)} a ${cajaEnFrase(part.fund, partnerNames.get(socioDeCaja(part.fund)))}`)).replace(/ a el /g, ' al ')
     const ok = await confirm(sold > 0
       ? {
           title: `¿Quitar las ${purchase.remainingQuantity} que quedan de este lote?`,
-          message: `De este lote ya se vendieron ${sold}. No se puede borrar entero sin descuadrar las Finanzas, así que se quitarán solo las ${purchase.remainingQuantity} que quedan: salen del inventario y ${money(purchase.remainingQuantity * purchase.unitCost)} vuelven al ${pocket}.`,
+          message: `De este lote ya se vendieron ${sold}. No se puede borrar entero sin descuadrar las Finanzas, así que se quitarán solo las ${purchase.remainingQuantity} que quedan: salen del inventario${vuelven ? ` y vuelven ${vuelven}` : ''}.`,
           confirmLabel: `Quitar las ${purchase.remainingQuantity} que quedan`,
           danger: true,
         }
       : {
           title: '¿Borrar esta compra?',
-          message: `Se restan ${purchase.remainingQuantity} unidades del inventario y ${money(purchase.totalCost)} vuelven al ${pocket}.`,
+          message: `Se restan ${purchase.remainingQuantity} unidades del inventario${vuelven ? ` y vuelven ${vuelven}` : ''}.`,
           confirmLabel: 'Borrar compra',
           danger: true,
         })
@@ -549,8 +553,11 @@ export function usePanel() {
   }
 
   async function confirmDeleteExpense(expense: Expense) {
-    const ok = await confirm({ title: '¿Borrar este gasto?', message: `«${expense.description}» por ${money(expense.amount)}. Ese dinero vuelve a contar donde estaba.`, confirmLabel: 'Borrar gasto', danger: true })
-    if (ok) await withBusy(() => deleteExpense({ data: expense.id }), 'Gasto borrado')
+    const partnerName = data?.partners.find((partner) => partner.id === expense.partnerId)?.name ?? 'el socio'
+    const ok = await confirm(expense.toCapital
+      ? { title: '¿Deshacer el paso a capital?', message: `Los ${money(expense.amount)} salen de lo que invirtió ${partnerName} y vuelven a contar como ganancia que se le debe. Todo su dinero junto sigue siendo el mismo.`, confirmLabel: 'Deshacer', danger: true }
+      : { title: '¿Borrar este gasto?', message: `«${expense.description}» por ${money(expense.amount)}. Ese dinero vuelve a contar donde estaba.`, confirmLabel: 'Borrar gasto', danger: true })
+    if (ok) await withBusy(() => deleteExpense({ data: expense.id }), expense.toCapital ? 'Paso a capital deshecho' : 'Gasto borrado')
   }
 
   // ─── Socios ───
@@ -579,6 +586,20 @@ export function usePanel() {
     })
   }
 
+  async function confirmCapitalizeProfit(partner: Partner, amount: number) {
+    const ok = await confirm({ title: `¿Pasar ${money(amount)} de la ganancia de ${partner.name} a su capital?`, message: 'Deja de ser ganancia suya y pasa a ser dinero para comprar mercancía. No se le entrega nada y todo su dinero junto sigue siendo el mismo.', confirmLabel: 'Pasar a capital' })
+    if (!ok) return
+    await withBusy(async () => {
+      try {
+        const result = await capitalizePartnerProfit({ data: { partnerId: partner.id, amount } })
+        setNotice(`Listo: ${money(result.amount)} de la ganancia de ${result.name} pasaron a su capital.`)
+      } catch (caught) {
+        await refresh().catch(() => {})
+        throw caught
+      }
+    })
+  }
+
   // Retiros de antes de la regla: lo que ya usaron de tu parte con el socio
   // («Te toca a ti») se anota para que se reste en Socios.
   async function confirmCoverWithPartner(partner: Partner, amount: number) {
@@ -590,12 +611,10 @@ export function usePanel() {
     })
   }
 
-  async function handleSaveFinanceSettings() {
-    await withBusy(() => saveContent({ data: {
-      capitalInicial: String(cents(financeSettings.capitalInicial)),
-      reinvestPercent: String(Math.min(100, Math.max(0, Math.round(Number(financeSettings.reinvestPercent || 0))))),
-    } }), 'Configuración guardada')
-  }
+  const handleSaveFinanceSettings = () => withBusy(
+    () => saveFinanceSettings({ data: { capitalInicial: cents(financeSettings.capitalInicial), reinvestPercent: Math.round(Number(financeSettings.reinvestPercent || 0)) } }),
+    'Configuración guardada',
+  )
 
   // ─── Papelera ───
   const restoreFromTrash = (kind: 'producto' | 'pedido' | 'cliente', id: number) => withBusy(
@@ -627,7 +646,7 @@ export function usePanel() {
     openOrder, handleSaveOrder, changeOrderStatus, changeOrderPayment, confirmDeleteOrder, handleDownloadInvoice, handleShareInvoice,
     openSale, updateSaleLine, handleSaveSale,
     openExpense, handleSaveExpense, confirmDeleteExpense,
-    openPartner, handleSavePartner, confirmRemovePartner, confirmCoverWithPartner, handleSaveFinanceSettings,
+    openPartner, handleSavePartner, confirmRemovePartner, confirmCoverWithPartner, confirmCapitalizeProfit, handleSaveFinanceSettings,
     restoreFromTrash, confirmPurge,
     PAGE,
   }

@@ -1,7 +1,8 @@
 // Pedidos: los que no están pagados van arriba, con borde rojo y cuánto deben.
 import { Download, MapPin, Pencil, ReceiptText, Share2, ShoppingCart, Trash2 } from 'lucide-react'
 import type { Ctx } from './contexto'
-import { ORDER_FILTERS, ORDER_STATUSES, PAYMENT_STATUSES, dateFmt, money, statusTone } from './modelo'
+import { cajaEnFrase, cajasDeLinea, socioDeCaja } from '@/lib/dinero'
+import { ORDER_FILTERS, ORDER_STATUSES, PAYMENT_STATUSES, dateFmt, enLista, money, statusTone } from './modelo'
 import type { OrderItem } from './modelo'
 import { Accion, Aviso, Buscador, Contacto, Encabezado, Vacio, VerMas } from './piezas'
 
@@ -15,6 +16,12 @@ export function Pedidos({ ctx }: { ctx: Ctx }) {
 
   /** De dónde salió el dinero de la mercancía de esa línea (si no fue del negocio). */
   const origen = (item: OrderItem) => {
+    if (item.sources) {
+      const cajas = cajasDeLinea(item)
+      const nombre = (fund: string) => cajaEnFrase(fund, partnerNames.get(socioDeCaja(fund)))
+      if (cajas.length === 1) return cajas[0].fund === 'capital' ? '' : ` · con ${nombre(cajas[0].fund)}`
+      return ` · ${enLista(cajas.map((caja) => `${money(caja.cost)} de ${nombre(caja.fund)}`)).replace(/ de el /g, ' del ')}`
+    }
     const reinv = (item.reinvQty ?? 0) > 0 ? (item.reinvQty === item.quantity ? ' · con el dinero para reinvertir' : ` · ${item.reinvQty} de ${item.quantity} con el dinero para reinvertir`) : ''
     const socios = (item.partnerShares ?? []).map((part) => part.qty === item.quantity ? ` · con el dinero de ${partnerNames.get(part.partnerId) ?? 'un socio'}` : ` · ${part.qty} de ${item.quantity} con el dinero de ${partnerNames.get(part.partnerId) ?? 'un socio'}`).join('')
     return reinv + socios

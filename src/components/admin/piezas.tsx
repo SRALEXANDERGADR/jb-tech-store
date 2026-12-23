@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ComponentType, FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { AlertTriangle, Check, ChevronDown, Info, Phone, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { Layer, LayerHead, WhatsAppIcon, useConfirm } from '@/components/ui'
-import { STATUS_LABEL, money, shortDate, telLink, whatsappLink } from './modelo'
+import { aportesDelLote, socioDeCaja } from '@/lib/dinero'
+import { STATUS_LABEL, fundNameFor, money, shortDate, telLink, whatsappLink } from './modelo'
 import type { LotStatus, Purchase } from './modelo'
 
 type Icono = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>
@@ -213,8 +214,9 @@ export function Formulario({ open, title, subtitle, onClose, onSubmit, busy, sub
 
 /** Un lote de compra: cuántas se compraron, a cuánto, cuántas quedan y si es
  * el lote del que sale la próxima venta. */
-export function LotRow({ lot, status, showProduct, general, partnerName, busy, onDelete, onSplit }: { lot: Purchase; status: LotStatus; showProduct?: boolean; general?: boolean; partnerName?: string; busy: boolean; onDelete: () => void; onSplit?: () => void }) {
+export function LotRow({ lot, status, showProduct, general, partnerNames, busy, onDelete, onSplit }: { lot: Purchase; status: LotStatus; showProduct?: boolean; general?: boolean; partnerNames: Map<number, string>; busy: boolean; onDelete: () => void; onSplit?: () => void }) {
   const sold = lot.quantity - lot.remainingQuantity
+  const aportes = aportesDelLote(lot)
   const percent = lot.quantity > 0 ? Math.round((sold / lot.quantity) * 100) : 0
   return (
     <div className={`adm-lot adm-lot-${status}`}>
@@ -223,8 +225,9 @@ export function LotRow({ lot, status, showProduct, general, partnerName, busy, o
           {showProduct && <strong>{lot.productName}</strong>}
           <span className="adm-tags">
             {lot.option ? <span className="badge">{lot.option}</span> : general ? <span className="badge badge-warning">Sin opción</span> : null}
-            {lot.fund === 'reinversion' && <span className="badge badge-info" title="Se pagó con el dinero para reinvertir">Reinversión</span>}
-            {lot.fund === 'socio' && <span className="badge badge-violet" title="Se pagó con el dinero de un socio">Socio: {partnerName || 'sin nombre'}</span>}
+            {aportes.map(({ fund, amount }) => (fund !== 'capital' || aportes.length > 1) && (
+              <span key={fund} className={`badge ${socioDeCaja(fund) ? 'badge-violet' : 'badge-info'}`} title="Con qué dinero se pagó">{fund === 'reinversion' ? 'Reinversión' : fund === 'retirar' ? 'Puedes retirar' : fundNameFor(fund, partnerNames)}{aportes.length > 1 ? ` ${money(amount)}` : ''}</span>
+            ))}
           </span>
         </div>
         <span className={`badge ${status === 'ahora' ? 'badge-success' : status === 'espera' ? 'badge-warning' : ''}`}>{STATUS_LABEL[status]}</span>

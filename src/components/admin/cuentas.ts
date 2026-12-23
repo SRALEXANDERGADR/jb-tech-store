@@ -1,9 +1,10 @@
 // Todas las cuentas del panel (listas filtradas, Finanzas, Socios y los datos
 // de las gráficas) a partir de lo que devuelve el servidor. Es una función
-// pura: mismos datos, mismos números. Las fórmulas de Finanzas y Socios son
-// las de siempre; aquí solo cambió de lugar el código.
+// pura: mismos datos, mismos números. Las fórmulas de Finanzas y Socios están
+// en src/lib/dinero.ts.
 import { tracksOptionStock } from '@/lib/variants'
-import { byFifo, cents, fromPartner, fundNameFor, lotFund, lotStatuses, money } from './modelo'
+import { aportesDelLote, cajaEnFrase, calcularDinero, costoDeLinea, costoDeLineas, revisarPago, socioDeCaja } from '@/lib/dinero'
+import { byFifo, cents, fundNameFor, linesOfPurchase, lotStatuses, money } from './modelo'
 import type {
   AdminData, CatalogFilter, ExpenseDraft, ExpenseSplit, FundChoice, LotStatus, Order, OrderFilter, Product, ProductDraft, Purchase, PurchaseDraft,
 } from './modelo'
@@ -66,7 +67,7 @@ function ventasPorMes(paidOrders: Order[], meses: number): MesVentas[] {
     const mes = porClave.get(claveMes(new Date(order.createdAt)))
     if (!mes) continue
     mes.ventas += order.total
-    mes.ganancia += order.total - order.items.reduce((sum, item) => sum + item.cost * item.quantity, 0)
+    mes.ganancia += order.total - order.items.reduce((sum, item) => sum + costoDeLinea(item), 0)
     mes.pedidos += 1
   }
   return lista
@@ -112,7 +113,7 @@ export function derivar(data: AdminData, filtros: Filtros) {
     .filter((order) => `${order.orderNumber} ${order.customerName} ${order.phone}`.toLowerCase().includes(query.toLowerCase()))
     .filter((order) => matchesOrderFilter(order, orderFilter))
     .sort((a, b) => Number(isUnpaid(b)) - Number(isUnpaid(a)))
-  const filteredPurchases = data.purchases.filter((purchase) => `${purchase.productName} ${purchase.option} ${purchase.notes} ${purchase.fund === 'reinversion' ? 'reinversión reinversion' : ''} ${purchase.fund === 'socio' ? `socio ${partnerNames.get(purchase.partnerId ?? 0) ?? ''}` : ''}`.toLowerCase().includes(purchaseQuery.toLowerCase()))
+  const filteredPurchases = data.purchases.filter((purchase) => `${purchase.productName} ${purchase.option} ${purchase.notes} ${aportesDelLote(purchase).map(({ fund }) => `${fundNameFor(fund, partnerNames)} ${fund === 'reinversion' ? 'reinversión reinversion' : socioDeCaja(fund) ? 'socio' : ''}`).join(' ')}`.toLowerCase().includes(purchaseQuery.toLowerCase()))
   const filteredCustomers = data.customers.filter((customer) => `${customer.name} ${customer.phone} ${customer.email}`.toLowerCase().includes(query.toLowerCase()))
   const pendingOrders = data.orders.filter((order) => order.status === 'Pendiente').length
   const outOfStock = data.products.filter((product) => product.stock === 0).length
@@ -135,89 +136,23 @@ export function derivar(data: AdminData, filtros: Filtros) {
   const catalogProducts = filteredProducts.filter((product) => matchesCatalogFilter(product, catalogFilter) && (!catalogCategory || product.category === catalogCategory))
   const trashTotal = data.trash.products.length + data.trash.orders.length + data.trash.customers.length + data.trash.images.length
 
-  // Finanzas: todo se calcula a partir de pedidos pagados + compras +
-  // gastos registrados. `cost` en cada línea de un pedido es lo que costó
-  // esa unidad (sale del lote de compra del que se vendió).
-  // Un pedido cancelado no cuenta aunque haya quedado marcado "Pagado"
-  // (por ejemplo, si se le devolvió el dinero al cliente).
-  const paidOrders = data.orders.filter((order) => order.paymentStatus === 'Pagado' && order.status !== 'Cancelado')
-  const ingresos = paidOrders.reduce((sum, order) => sum + order.total, 0)
-  const costoVentas = paidOrders.reduce((sum, order) => sum + order.items.reduce((s, item) => s + item.cost * item.quantity, 0), 0)
-  const gananciaBruta = ingresos - costoVentas
-  // El «Dinero para reinvertir» es de la dueña, como su cartera: si compra
-  // mercancía con él, al venderla lo que costó vuelve a esa caja y lo que se
-  // ganó es 100% suyo (no se reparte). `reinvQty`/`reinvCost` de cada línea
-  // dicen cuántas unidades salieron de esos lotes y cuánto costaron. El
-  // descuento del pedido se reparte en proporción al precio de cada línea.
-  // Lo mismo con cada socio (`partnerShares`): lo que costó vuelve a la caja
-  // del socio y la ganancia se divide: su % para él y el resto para la dueña
-  // (directo a «Puedes retirar», sin pasar por el negocio).
-  let ventasReinvExacto = 0
-  let recuperadoReinv = 0
-  const ventasSocioExacto = new Map<number, number>()
-  const recuperadoSocio = new Map<number, number>()
-  for (const order of paidOrders) {
-    const subtotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
-    const share = subtotal > 0 ? order.total / subtotal : 0
-    for (const item of order.items) {
-      const reinvQty = Math.min(item.quantity, Math.max(0, item.reinvQty ?? 0))
-      if (reinvQty) {
-        ventasReinvExacto += item.price * reinvQty * share
-        recuperadoReinv += item.reinvCost ?? 0
-      }
-      for (const part of item.partnerShares ?? []) {
-        if (!(part.qty > 0)) continue
-        ventasSocioExacto.set(part.partnerId, (ventasSocioExacto.get(part.partnerId) ?? 0) + item.price * part.qty * share)
-        recuperadoSocio.set(part.partnerId, (recuperadoSocio.get(part.partnerId) ?? 0) + (part.cost ?? 0))
-      }
-    }
-  }
-  const ventasReinv = Math.round(ventasReinvExacto)
-  const gananciaPropia = ventasReinv - recuperadoReinv
-  const partnerStats = data.partners.map((partner) => {
-    const ventas = Math.round(ventasSocioExacto.get(partner.id) ?? 0)
-    const recuperado = recuperadoSocio.get(partner.id) ?? 0
-    const ganancia = ventas - recuperado
-    const parteSocio = Math.round((ganancia * partner.percent) / 100)
-    const lots = data.purchases.filter((purchase) => purchase.fund === 'socio' && purchase.partnerId === partner.id)
-    const gastado = lots.reduce((sum, purchase) => sum + purchase.totalCost, 0)
-    const mercancia = lots.reduce((sum, purchase) => sum + purchase.remainingQuantity * purchase.unitCost, 0)
-    const pagado = data.expenses.filter((expense) => expense.type === 'socio' && expense.partnerId === partner.id).reduce((sum, expense) => sum + expense.amount, 0)
-    // Caja del socio: lo que invirtió − lo que se compró con eso + lo que
-    // vuelve al vender + su parte de la ganancia − lo que ya se le entregó.
-    const caja = partner.capital - gastado + recuperado + parteSocio - pagado
-    // Tu parte de la ganancia con este socio («Te toca a ti») y lo que ya
-    // sacaste de ella en retiros donde lo tuyo no alcanzó.
-    const parteDuena = ganancia - parteSocio
-    const sacado = data.expenses.filter((expense) => expense.partnerId === partner.id).reduce((sum, expense) => sum + fromPartner(expense), 0)
-    return { partner, ventas, recuperado, ganancia, parteSocio, parteDuena, sacado, restante: parteDuena - sacado, leQueda: Math.max(0, parteSocio - pagado), gastado, mercancia, pagado, caja, used: lots.length > 0 || pagado > 0 || sacado > 0 }
-  })
-  const gananciaSocios = partnerStats.reduce((sum, stat) => sum + stat.ganancia, 0)
-  const parteDuenaSocios = partnerStats.reduce((sum, stat) => sum + stat.parteDuena, 0)
-  const recuperadoSocios = partnerStats.reduce((sum, stat) => sum + stat.recuperado, 0)
-  const gananciaNegocio = gananciaBruta - gananciaPropia - gananciaSocios
-  const gastadoReinv = data.purchases.filter((purchase) => purchase.fund === 'reinversion').reduce((sum, purchase) => sum + purchase.totalCost, 0)
-  const gastadoCapital = data.purchases.filter((purchase) => lotFund(purchase) === 'capital').reduce((sum, purchase) => sum + purchase.totalCost, 0)
-  const recuperadoCapital = costoVentas - recuperadoReinv - recuperadoSocios
-  const capitalInicial = Number(data.content.capitalInicial || 0)
-  // Los gastos del NEGOCIO salen del capital del negocio (el dinero con
-  // que se compra mercancía), no de la ganancia: así la ganancia que se
-  // reparte entre reinversión y "Para ti" queda completa. Los gastos
-  // PERSONALES sí salen solo de lo que te toca a ti.
-  const gastosNegocio = data.expenses.filter((expense) => expense.type === 'negocio').reduce((sum, expense) => sum + expense.amount, 0)
-  const capitalDisponible = capitalInicial - gastadoCapital + recuperadoCapital - gastosNegocio
-  const gastosPersonales = data.expenses.filter((expense) => expense.type === 'personal').reduce((sum, expense) => sum + expense.amount, 0)
+  // Finanzas: las cuentas del dinero están en src/lib/dinero.ts, porque el
+  // servidor usa las mismas para no dejar gastar más de lo que hay.
+  const dinero = calcularDinero(data)
+  const { paidOrders, partnerStats, reinvestPercent, repartos, disponibleRetirar, saldo } = dinero
   // De tus retiros, lo que salió de tu parte con los socios («Te toca a ti»).
   const sacadoSocios = partnerStats.reduce((sum, stat) => sum + stat.sacado, 0)
   // Socios con los que Yeilin tiene parte de ganancia (para decir «parte de socios»).
   const sociosConParte = partnerStats.filter((stat) => stat.parteDuena !== 0 || stat.sacado !== 0)
   const deCualSocio = (name: string) => (sociosConParte.length > 1 ? ` (${name})` : '')
-  const reinvestPercent = Number(data.content.reinvestPercent ?? 70)
-  // Solo la ganancia del negocio se reparte entre reinversión y «Para ti».
-  const reinversion = Math.round((gananciaNegocio * reinvestPercent) / 100)
-  const paraTi = gananciaNegocio - reinversion
-  const dineroReinvertir = reinversion - gastadoReinv + recuperadoReinv
-  const disponibleRetirar = paraTi + gananciaPropia + parteDuenaSocios - gastosPersonales
+  // Si el % cambió, la ganancia de antes sigue repartida con el que tenía: los
+  // textos lo dicen por partes («70% de RD$1,000 y 50% de RD$300»).
+  const cambioPorcentaje = repartos.some((reparto) => reparto.percent !== reinvestPercent)
+  const enPalabras = (percentOf: (percent: number) => number) => cambioPorcentaje
+    ? repartos.map((reparto) => `${percentOf(reparto.percent)}% de ${money(reparto.ganancia)}`).join(' y ')
+    : `${percentOf(reinvestPercent)}% de la ganancia del negocio`
+  const textoReinvertir = enPalabras((percent) => percent)
+  const textoParaTi = enPalabras((percent) => 100 - percent)
   const activePartners = partnerStats.filter((stat) => stat.partner.active)
   // «Puedes retirar» = lo tuyo + tu parte con los socios («Te toca a ti»).
   // Regla acordada con Yeilin para sus retiros: primero sale de lo tuyo; solo
@@ -225,7 +160,12 @@ export function derivar(data: AdminData, filtros: Filtros) {
   // Si pide más de lo que hay en «Puedes retirar», no se deja guardar y se le
   // dice cuánto falta. El dinero del socio nunca se toca.
   const parteSociosQueda = partnerStats.reduce((sum, stat) => sum + Math.max(0, stat.restante), 0)
-  const loTuyo = disponibleRetirar - parteSociosQueda
+  // Lo que puso «Puedes retirar» en mercancía sin vender puede venir de esa
+  // parte: no es un retiro (vuelve al vender), así que no se anota en Socios.
+  const enMercancia = Math.max(0, dinero.gastadoRetirar - dinero.recuperadoRetirar)
+  const sinAnotar = Math.max(0, parteSociosQueda - disponibleRetirar - enMercancia)
+  const parteSociosLibre = sinAnotar > 0 ? parteSociosQueda : Math.max(0, Math.min(parteSociosQueda, disponibleRetirar))
+  const loTuyo = disponibleRetirar - parteSociosLibre
   const partnersWithShare = partnerStats.filter((stat) => stat.restante > 0).sort((a, b) => b.restante - a.restante)
   const expenseSplit: ExpenseSplit | null = (() => {
     if (!editingExpense || editingExpense.type !== 'personal') return null
@@ -240,22 +180,29 @@ export function derivar(data: AdminData, filtros: Filtros) {
     const blocked = fromPartnerShare > 0 && partnerLeft < 0 ? `De la parte de socios (${partner?.partner.name ?? 'un socio'}) solo quedan ${money(partner?.restante ?? 0)}. Saca menos o haz dos retiros.` : ''
     return { own, fromPartner: fromPartnerShare, short, total: disponibleRetirar, partnerId: partner?.partner.id ?? 0, partnerName: partner?.partner.name ?? '', partnerLeft, blocked }
   })()
-  // Retiros de antes de esta regla: ya usaron parte de «Te toca a ti» (lo tuyo
-  // quedó en negativo) pero en Socios no se restó. Un botón lo anota.
-  const sinAnotar = loTuyo < 0 ? -loTuyo : 0
+  // `sinAnotar` son retiros de antes de esta regla: ya usaron parte de «Te toca
+  // a ti» (lo tuyo quedó en negativo) pero en Socios no se restó. Un botón lo anota.
   const coverPartner = partnersWithShare[0]
-  const fundBalance = (fund: FundChoice) => fund === 'reinversion' ? dineroReinvertir
-    : fund.startsWith('socio:') ? partnerStats.find((stat) => `socio:${stat.partner.id}` === fund)?.caja ?? 0
-    : capitalDisponible
+  const fundBalance = saldo
   const fundName = (fund: FundChoice) => fundNameFor(fund, partnerNames)
+  /** La caja dentro de una frase: «el capital de Ana». */
+  const fundPhrase = (fund: FundChoice) => cajaEnFrase(fund, partnerNames.get(socioDeCaja(fund)))
+  // Los dineros con los que se puede comprar, en el orden en que se enseñan.
+  const purchaseFunds: FundChoice[] = ['capital', 'reinversion', 'retirar', ...activePartners.flatMap((stat) => [`socio:${stat.partner.id}`, `ganancia:${stat.partner.id}`])]
   const inventoryValue = data.purchases.reduce((sum, purchase) => sum + purchase.remainingQuantity * purchase.unitCost, 0)
 
   // ─── Datos para los formularios abiertos ───
   const purchaseProduct = editingPurchase ? productById.get(Number(editingPurchase.productId)) : undefined
   const purchaseTracking = purchaseProduct ? tracksOptionStock(purchaseProduct) : false
-  const purchaseTotal = editingPurchase
-    ? editingPurchase.lines.reduce((sum, line) => sum + Math.round(Number(line.quantity || 0)) * cents(line.unitCost !== '' ? line.unitCost : editingPurchase.sameCost), 0)
-    : 0
+  const purchaseLines = editingPurchase ? linesOfPurchase(editingPurchase) : []
+  const purchaseTotal = costoDeLineas(purchaseLines)
+  // Con qué se paga: un solo dinero, o lo que se escribió en cada uno. Es lo
+  // mismo que se manda a guardar.
+  const purchaseParts = !editingPurchase ? []
+    : editingPurchase.several ? purchaseFunds.map((fund) => ({ fund, amount: Math.max(0, cents(editingPurchase.amounts[fund] ?? '')), saldo: saldo(fund) })).filter((part) => part.amount > 0)
+    : [{ fund: editingPurchase.fund, amount: purchaseTotal, saldo: saldo(editingPurchase.fund) }]
+  const purchaseCheck = revisarPago(purchaseTotal, purchaseParts)
+  const purchaseReady = purchaseCheck.faltan === 0 && purchaseCheck.sobran === 0 && !purchaseCheck.excedidas.length
   const lotsProduct = lotsProductId ? productById.get(lotsProductId) : undefined
   const lotsOfProduct = lotsProduct ? [...(lotsByProduct.get(lotsProduct.id) ?? [])].sort(byFifo) : []
   const editingSum = editing ? editing.options.reduce((sum, option) => sum + Math.max(0, Math.round(Number(option.stock || 0))), 0) : 0
@@ -271,11 +218,9 @@ export function derivar(data: AdminData, filtros: Filtros) {
     isUnpaid, matchesOrderFilter, filteredOrders, filteredPurchases, filteredCustomers,
     pendingOrders, outOfStock, lowStock, porCobrarOrders, porCobrar,
     uncostedProducts, uncostedIds, matchesCatalogFilter, catalogProducts, trashTotal,
-    paidOrders, ingresos, costoVentas, gananciaBruta, gananciaPropia, partnerStats, gananciaSocios, parteDuenaSocios,
-    gananciaNegocio, gastadoReinv, gastadoCapital, recuperadoReinv, recuperadoCapital, capitalInicial, gastosNegocio, capitalDisponible,
-    gastosPersonales, sacadoSocios, sociosConParte, deCualSocio, reinvestPercent, reinversion, paraTi, dineroReinvertir, disponibleRetirar,
-    activePartners, parteSociosQueda, loTuyo, partnersWithShare, expenseSplit, sinAnotar, coverPartner, fundBalance, fundName, inventoryValue,
-    purchaseProduct, purchaseTracking, purchaseTotal, lotsProduct, lotsOfProduct, editingSum, editingOriginal,
+    ...dinero, sacadoSocios, sociosConParte, deCualSocio, cambioPorcentaje, textoReinvertir, textoParaTi,
+    activePartners, parteSociosQueda: parteSociosLibre, loTuyo, partnersWithShare, expenseSplit, sinAnotar, coverPartner, fundBalance, fundName, fundPhrase, purchaseFunds, inventoryValue,
+    purchaseProduct, purchaseTracking, purchaseLines, purchaseTotal, purchaseParts, purchaseCheck, purchaseReady, lotsProduct, lotsOfProduct, editingSum, editingOriginal,
     ventasDiarias, ventasMensuales, masVendidos,
   }
 }

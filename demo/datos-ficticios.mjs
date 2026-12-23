@@ -259,7 +259,8 @@ export async function sembrar(db) {
 
   const contenido = {
     whatsapp: '18095550123', location: 'Av. Ejemplo 123, Santo Domingo Este', instagram: '@jbtechstore.demo', facebook: 'JB TECH STORE',
-    capitalInicial: String(RD(160000)), reinvestPercent: '70', welcomeVoiceMode: 'desactivado',
+    // Tiene que alcanzar para todas las compras de arriba: con la caja en negativo el panel no deja comprar.
+    capitalInicial: String(RD(260000)), reinvestPercent: '70', welcomeVoiceMode: 'desactivado',
   }
   for (const [key, value] of Object.entries(contenido)) await db.query('insert into content (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value', [key, value])
 }
