@@ -190,7 +190,8 @@ Las cuentas no cambiaron: se repitieron 896 operaciones al azar en la versión a
 - En Chrome de iPhone la opción sale en Compartir (junto a la dirección), no en los tres puntos, y la pone el propio iPhone para cualquier página: la tienda no puede ni activarla ni quitarla.
 - Pruebas: `node demo/probar.mjs instalar`.
 
-## Compras con varias cajas, ganancia a capital y % de reinversión (21 de diciembre de 2026, rama `claude/project-thread-37vjcx`, SIN PUBLICAR)
+## Compras con varias cajas, ganancia a capital y % de reinversión (rama `claude/project-thread-37vjcx`, publicada el 23 de diciembre de 2026 con autorización del dueño)
+**Para volver atrás:** la versión anterior es `6912994`. Esto entró en un solo commit de unión: se deshace con `git revert -m 1 <ese commit>` y un push a `main`. Al arrancar, esta versión añadió cuatro columnas (`purchases.request_key`, `purchases.funding`, `expenses.to_capital`, `orders.reinvest_percent`); la versión anterior las ignora. Respaldo de la base justo antes de publicar: rama `respaldo-antes-finanzas-cajas-20261223` del proyecto de Neon (no se borra sola). El saldo negativo del dinero del negocio de ese día viene de una compra del 19-dic pagada con una sola transferencia; Yeilin no sabe el reparto y se dejó como estaba.
 Pruebas: `node demo/probar.mjs cuentas` (operaciones al azar, sin navegador) y `node demo/probar.mjs finanzas` (por pantalla; guarda aparte los datos de la prueba local y los devuelve al terminar). Donde esta sección y las de Finanzas o Socios de arriba no coincidan, vale esta.
 
 - **Las cuentas están en `src/lib/dinero.ts`** (`calcularDinero`). `cuentas.ts` las usa para el panel y `cajas.ts` para el servidor. Si cambia una fórmula, se cambia ahí una sola vez.
