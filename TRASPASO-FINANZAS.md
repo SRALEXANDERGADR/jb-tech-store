@@ -32,7 +32,7 @@ Estado: **corregido, probado en local y sin publicar.** Publicar necesita la aut
 
 ## Decisiones pendientes
 - Los saldos reales se miraron solo en modo lectura el 21-dic. Hay diferencias de antes que se le informaron a Ale en el chat (no se escriben aquí: este repositorio es público). No se corrigió nada y **el capital inicial no se cambia**: Yeilin explicó que el saldo negativo del negocio viene de compras que pagó con dinero de otras cajas, pero falta saber cuánto salió de cada una.
-- **Revisar esas compras (solo lectura) quedó bloqueado el 23-dic:** el conector de Neon ya no ve la organización de Yeilin, donde está la base real. Hace falta que se recupere ese acceso para buscar qué compras quedaron cargadas al negocio y el producto con existencias descuadradas.
+- **Revisado el 23-dic, solo en lectura (consola de Neon de Yeilin):** el dinero del negocio estaba en positivo hasta el 19-dic; lo dejó en negativo una sola compra de ese día, registrada entera con el dinero del negocio aunque parte se pagó con otras cajas. Falta que Yeilin diga de qué cajas salió el resto (detalle en el chat; los importes reales no van aquí). Dos productos tienen existencias que no cuadran con sus compras: uno en la papelera y otro con una unidad comprada que no aparece en existencias. Nada se corrigió.
 
 ## Límites conocidos
 - Los cambios de % hechos antes de publicar no se reconstruyen.
