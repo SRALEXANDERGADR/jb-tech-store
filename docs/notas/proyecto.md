@@ -1,0 +1,58 @@
+# Cómo está hecha JB Tech Store
+
+Archivos principales, funciones que ya existen y otros detalles. Lee esto antes de tocar pedidos, opciones, la app «JB Admin», facturas, garantía o compartir.
+
+Las cuentas de Finanzas y Socios cambiaron después: donde algo de aquí no coincida con [finanzas.md](finanzas.md), vale aquel archivo. La cuenta de Neon y los datos de acceso están en [cuentas-y-dominio.md](cuentas-y-dominio.md).
+
+## El proyecto
+- Tienda online **JB Tech Store**: productos tecnológicos (covers, cargadores, audífonos...) en República Dominicana. No cobra con tarjeta: el cliente hace el pedido y se coordina por WhatsApp.
+- Stack: React + **TanStack Start** en **Cloudflare Workers**, base de datos **Neon Postgres** (drizzle-orm con driver `neon-http`, sin transacciones interactivas), las fotos nuevas se guardan en **Cloudflare R2** (bucket `jb-tech-store-fotos`, binding `FOTOS`) y se sirven desde `/fotos/<nombre>` (`src/lib/fotos.ts` y `src/routes/fotos/$.ts`). Las fotos viejas siguen en el repo de GitHub (`public/uploads`, servidas desde raw.githubusercontent.com) y funcionan igual. Si el Worker no tuviera R2, la subida vuelve sola a GitHub.
+- **Todo el dinero se guarda en centavos** (RD$350 = 35000).
+- Archivos principales:
+  - `src/lib/store.ts`: todas las funciones del servidor (pedidos, productos, compras/lotes FIFO, Finanzas, notificaciones).
+  - `src/lib/inventario.ts`: existencias, lotes FIFO y cajas (dueña, reinversión, socios), calculados en memoria y guardados de una vez. Ver «Pedidos e inventario en un solo paso».
+  - `src/lib/dinero.ts`: las cuentas de Finanzas y Socios (funciones puras). Las usan el panel y el servidor.
+  - `src/lib/cajas.ts`: lee el dinero de cada caja en el servidor antes de guardar una compra.
+  - `src/lib/variants.ts`: precio y cantidad por opción (lo usan la tienda, el panel y el servidor).
+  - `src/lib/fotos.ts`: subir y borrar fotos (R2; GitHub como respaldo y para las fotos viejas).
+  - `src/lib/push.ts`: notificaciones push (Web Push hecho a mano con WebCrypto, probado contra el ejemplo oficial del RFC 8291).
+  - `src/components/AdminPanel.tsx`: todo el panel admin (aquí se calcula Finanzas).
+  - `src/components/Storefront.tsx`: la tienda.
+  - `db/schema.ts`: tablas. `db/migrations/*.sql`: solo de referencia.
+  - `public/admin-sw.js`: service worker de la app "JB Admin". `public/admin.webmanifest`: manifest de la app.
+- **Columnas nuevas en la base de datos:** se crean solas con `ensureSchema()` en `store.ts` (usa `ALTER TABLE ... IF NOT EXISTS`). Si agregas una columna, agrégala ahí también y sube el número del chequeo. No hace falta correr migraciones a mano en Neon.
+- Antes de subir: `npm install` y `npm run build` (el build genera `src/routeTree.gen.ts`; después de eso `npx tsc --noEmit` también pasa). No subas `package-lock.json` (el repo no lo usa).
+
+## Lo que ya está hecho y funcionando
+1. **Opciones con precio y cantidad propios** dentro de una misma tarjeta (ej. "Cover iPhone 12" con 10 diseños). Cada opción tiene su foto, su descripción, su precio (0 = usa el precio general) y su cantidad, si el producto tiene activado `optionStock` ("Cada opción tiene su propia cantidad").
+   - Se guarda en `products.options` (nombres separados por coma), en `products.variant_images` (JSON con `option`, `image`, `description`, `price`, `stock` de cada opción) y en `products.option_stock`. Con cantidad por opción, `products.stock` es siempre la suma de las opciones.
+   - En la tienda, si las opciones no valen igual, la tarjeta dice "Desde RD$…"; las opciones agotadas salen tachadas.
+2. **Compras por lotes (FIFO):** cada "Reponer" crea un lote con su costo (tabla `purchases`, columna `option` = de qué opción es; '' = sin opción). Al vender, sale primero del lote más viejo con unidades. Una venta de una opción solo sale de los lotes de esa opción o de los lotes "Sin opción", nunca de los de otra opción. En Productos → "Compras" se ve "Se vende ahora" / "En espera". Los lotes "Sin opción" se pueden "Repartir entre opciones".
+3. **Pedidos:** cada línea guarda `cost` (costo por unidad) y `option`. Los pedidos viejos no tienen `option`: se saca del nombre ("Producto — opción"). En el panel se ve "Costó X cada una · ganancia Y". Cancelar un pedido devuelve las unidades a su opción y a su lote; reactivarlo las vuelve a sacar.
+4. **La tienda pública no manda el costo** ni la configuración privada (capital, % de reinversión, claves).
+5. **App "JB Admin" con notificaciones:** el panel se instala como app (el botón "Instalar app" solo sale después de entrar con la contraseña). Cada pedido nuevo de un cliente manda una notificación push con el punto en el ícono. Tabla `push_subscriptions`. Las claves VAPID se crean solas y se guardan en la tabla `content` (key `vapidKeys`); nunca se mandan al navegador.
+   - El service worker tiene alcance `/admin`. El manifest de la tienda (`/site.webmanifest`) va solo en la página de inicio, y el de la app solo se agrega con la sesión abierta.
+   - El manifest de la app (`public/admin.webmanifest`) tiene `scope: "/"` (y `start_url`/`id` en `/admin`): así, si dentro de la app se abre la tienda (al cerrar sesión o tocar "Ver la tienda"), no sale la barra blanca con la dirección y la X. El dueño lo quiere así: la tienda se abre DENTRO de la app, sin barra. Efecto aceptado: en el aparato donde esté instalada JB Admin, los enlaces de la tienda de ese mismo dominio pueden abrirse dentro de la app.
+   - Cada pedido nuevo también manda un correo con Resend, si en "Textos" hay un correo para avisos (`notificationEmail`).
+   - Si falla la activación, el panel muestra el código de error que respondió Google.
+6. **Panel admin simplificado:** menú en cuadritos en el teléfono (Inicio, Productos, Pedidos, Finanzas, Socios, Clientes, Textos, Papelera). Finanzas tiene 5 números grandes y el detalle en secciones que se abren. Crear un producto nuevo abre "Reponer" enseguida, porque un producto nuevo siempre empieza en 0.
+7. **Portada para compartir:** `public/og-cover.png` y las etiquetas `og:` en `src/routes/__root.tsx` apuntan a jbtechstore.com.
+8. **"Dinero para reinvertir" como dinero propio de la dueña** (ver Finanzas abajo).
+9. **Papelera de pedidos devuelve las unidades:** mandar un pedido (no cancelado) a la papelera devuelve sus unidades al inventario y a su lote/caja, igual que cancelarlo (`releaseOrderStock`); restaurarlo las vuelve a sacar si todavía hay (`retakeOrderStock`, recalcula costo y caja). Un pedido cancelado ya las devolvió y no toca el stock. Antes no las devolvía y el stock quedaba más bajo de lo real (Yeilin lo reportó).
+10. **Mis pedidos (en la tienda):** cada pedido nuevo guarda una clave secreta (`orders.access_token`, columna creada en `ensureSchema`). El teléfono del cliente guarda número + clave (`localStorage` `jb-mis-pedidos`) y sus datos para no escribirlos otra vez (`jb-cliente`). En «Mis pedidos» (botón arriba, en el menú y en la barra de abajo; sale cuando ya hay pedidos) ve el estado con pasos (Recibido → Confirmado → Preparando → En camino → Entregado). Mientras esté «Pendiente» y sin pagar puede **Corregir pedido** (se cancela y sus productos vuelven al carrito para cambiarlo y enviarlo otra vez) o **Cancelar pedido** (`getMyOrders`, `cancelMyOrder` en `store.ts`; avisa con push y deja nota en el pedido). Al cliente nunca se le manda el costo. Los pedidos de antes de esto no tienen clave y no salen ahí.
+11. **El dinero se muestra como `RD$1,250`** con una función propia (`money`), no con el formato del navegador, que ponía «DOP» en Android. La tarjeta «Ganancia» de Finanzas dice cómo se reparte (para reinvertir, para los socios y para ti); las tres partes suman la ganancia.
+12. **Compartir un artículo:** cada tarjeta tiene un botón redondo de compartir (arriba a la derecha de la foto) y la ficha tiene «Compartir este artículo». Comparte el enlace `/p/<id>` (`src/routes/p.$id.tsx`), que abre la tienda con la ficha de ese artículo ya abierta y, al pegarlo en WhatsApp o Facebook, sale con la foto, el nombre y el precio del artículo (etiquetas `og:`). En el teléfono abre el menú de compartir del sistema; si no hay, copia el enlace. El tamaño de imagen de la portada (`og:image:width/height`) está en `index.tsx`, no en `__root.tsx`, para no aplicárselo a las fotos de los artículos.
+
+13. **Garantía:** cada producto tiene `products.warranty` (texto, ej. «30 días»; '' = sin garantía; columna creada en `ensureSchema`). En el formulario del producto hay botones rápidos (Sin garantía, 7 días, 15 días, 30 días, 3 meses, 6 meses, 1 año). Al vender (tienda o «Registrar venta») se copia a la línea del pedido (`items[].warranty`) y en «Editar pedido» se puede cambiar por línea. La ficha de la tienda y «Mis pedidos» la muestran. Las condiciones van en Textos → «Factura y garantía» (`warrantyTerms`) y salen en la factura solo si algún producto tiene garantía. La factura calcula hasta cuándo vale (`warrantyUntil` en `src/lib/invoiceImage.ts`: entiende días, semanas, meses y años).
+14. **Factura en imagen para WhatsApp:** el botón «Compartir factura» del pedido manda un PNG (no PDF) con los colores de la tienda, el logo, los productos con su garantía, el total y las condiciones (`src/lib/invoiceImage.ts`, dibujado con canvas en el navegador). Si el aparato no puede compartir archivos, lo descarga. «Descargar factura» sigue siendo el PDF (también con la garantía).
+
+15. **Pedidos sin pagar arriba y en rojo** (lo pidió Yeilin para no olvidar quién le debe): en Pedidos, los que no están «Pagado» (y no están cancelados) salen primero, con borde rojo y la etiqueta «Sin pagar · debe RD$…» (`isUnpaid` en `AdminPanel.tsx`). Arriba de la lista dice cuánto se debe en total. Al marcarlo «Pagado» vuelve a su lugar normal.
+16. **«Le toca a [socio]» baja con los pagos:** en Socios esa tarjeta muestra lo que todavía se le debe de su ganancia (`leQueda = parteSocio − pagado`, nunca menos de 0) y abajo «Ganó X · ya se le entregó Y». «Su dinero ahora» no cambió.
+
+## Otros detalles
+- La sesión del admin dura 12 horas (`SESSION_HOURS` en `src/lib/auth.ts`). Se le ofreció al dueño subirla a 30 días para la app; no ha decidido. No lo cambies sin preguntar.
+- `src/routes/__root.tsx` tiene un `errorComponent` que muestra "No pudimos cargar la tienda" y esconde el error real. Si algo falla, busca el error en los logs de Cloudflare, no en la pantalla.
+- En el pie de la tienda está el crédito "GADR Net | gadrnet.com" (la marca del desarrollador). Se queda.
+- **Pendiente para Yeilin:** los covers que registró el 25 de septiembre quedaron con compras "Sin opción". En cada tarjeta tiene que ir a "Editar", marcar "Cada opción tiene su propia cantidad" y poner cuántas hay de cada una. Después, en "Compras", tocar "Repartir entre opciones" para decir cuáles costaron 26 y cuáles 130.
+- Si no puedes subir a GitHub, prepara el cambio como un parche (`git diff`) y dale los comandos para Termux. Él lo aplica en `~/jb-tech-store` con el remoto apuntando a `https://github.com/SRALEXANDERGADR/jb-tech-store.git`.
+- La tienda se usa de verdad todos los días: antes de subir, revisa que no se rompan pedidos, stock ni Finanzas.
