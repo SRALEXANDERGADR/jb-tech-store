@@ -586,13 +586,20 @@ export function usePanel() {
     })
   }
 
-  async function confirmCapitalizeProfit(partner: Partner, amount: number) {
-    const ok = await confirm({ title: `¿Pasar ${money(amount)} de la ganancia de ${partner.name} a su capital?`, message: 'Deja de ser ganancia suya y pasa a ser dinero para comprar mercancía. No se le entrega nada y todo su dinero junto sigue siendo el mismo.', confirmLabel: 'Pasar a capital' })
+  /** Pasa a su capital toda la ganancia que se le debe (`leQueda`). Después,
+   * todo su dinero (`caja`) queda como capital para comprar: el aviso dice
+   * cuánto será, porque la parte que ya está en mercancía (`adelantado`) no
+   * se puede usar para comprar aunque pase a capital. */
+  async function confirmCapitalizeProfit(stat: { partner: Partner; leQueda: number; adelantado: number; capitalLibre: number; caja: number }) {
+    const { partner, leQueda: amount } = stat
+    const enMercancia = stat.adelantado > 0 ? ` De esa ganancia, ${money(stat.adelantado)} ya están en mercancía que se compró con su dinero, así que no se pueden usar para comprar.` : ''
+    const message = `Lo que invirtió sube de ${money(partner.capital)} a ${money(partner.capital + amount)}.${enMercancia} Su capital para comprar pasa de ${money(stat.capitalLibre)} a ${money(stat.caja)}. No entra dinero nuevo ni se le entrega nada: todo su dinero junto sigue siendo ${money(stat.caja)}.`
+    const ok = await confirm({ title: `¿Pasar ${money(amount)} de la ganancia de ${partner.name} a su capital?`, message, confirmLabel: 'Pasar a capital' })
     if (!ok) return
     await withBusy(async () => {
       try {
         const result = await capitalizePartnerProfit({ data: { partnerId: partner.id, amount } })
-        setNotice(`Listo: ${money(result.amount)} de la ganancia de ${result.name} pasaron a su capital.`)
+        setNotice(`Listo: ${money(result.amount)} de la ganancia de ${result.name} pasaron a su capital. Para comprar tiene ${money(stat.caja)}.`)
       } catch (caught) {
         await refresh().catch(() => {})
         throw caught
