@@ -58,7 +58,8 @@ export async function verifySession() {
   if (!raw) return false
   const [payload, signature] = raw.split('.')
   if (!payload || !signature) return false
-  if (Number(payload) < Date.now()) return false
+  // Así también queda fuera lo que no es una fecha: la cookie del aparato va firmada con la misma clave.
+  if (!(Number(payload) > Date.now())) return false
   return sameText(signature, await sign(payload))
 }
 
