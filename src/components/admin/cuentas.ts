@@ -3,6 +3,7 @@
 // pura: mismos datos, mismos números. Las fórmulas de Finanzas y Socios están
 // en src/lib/dinero.ts.
 import { tracksOptionStock } from '@/lib/variants'
+import { mercanciaEnExistencia } from '@/lib/existencia'
 import { aportesDelLote, cajaEnFrase, calcularDinero, costoDeLinea, costoDeLineas, revisarPago, socioDeCaja } from '@/lib/dinero'
 import { byFifo, cents, fundNameFor, linesOfPurchase, lotStatuses, money } from './modelo'
 import type {
@@ -189,7 +190,7 @@ export function derivar(data: AdminData, filtros: Filtros) {
   const fundPhrase = (fund: FundChoice) => cajaEnFrase(fund, partnerNames.get(socioDeCaja(fund)))
   // Los dineros con los que se puede comprar, en el orden en que se enseñan.
   const purchaseFunds: FundChoice[] = ['capital', 'reinversion', 'retirar', ...activePartners.flatMap((stat) => [`socio:${stat.partner.id}`, `ganancia:${stat.partner.id}`])]
-  const inventoryValue = data.purchases.reduce((sum, purchase) => sum + purchase.remainingQuantity * purchase.unitCost, 0)
+  const inventoryValue = mercanciaEnExistencia([...data.products, ...data.trash.products], data.purchases)
 
   // ─── Datos para los formularios abiertos ───
   const purchaseProduct = editingPurchase ? productById.get(Number(editingPurchase.productId)) : undefined

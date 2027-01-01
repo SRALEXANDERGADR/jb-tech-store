@@ -34,7 +34,7 @@ export type AdminData = { products: Product[]; orders: Order[]; customers: Custo
 export type OptionDraft = { key: string; name: string; originalName: string; image: string; description: string; price: string; stock: string; /** Lo que decía al abrir el formulario. */ seenStock?: number }
 export type ProductDraft = { id?: number; seen?: { stock: number; optionStock: boolean }; name: string; category: string; description: string; price: string; originalPrice: string; stock: string; image: string; optionStock: boolean; options: OptionDraft[]; featured: boolean; isNew: boolean; bestSeller: boolean; active: boolean; warranty: string }
 export type CustomerDraft = { id?: number; name: string; email: string; phone: string; address: string; notes: string }
-export type OrderDraft = { id: number; customerName: string; email: string; phone: string; address: string; notes: string; items: OrderItem[]; discount: number }
+export type OrderDraft = { id: number; customerName: string; email: string; phone: string; address: string; notes: string; items: OrderItem[]; discount: number; /** Cómo estaba al abrirlo (lib/existencia.ts). */ visto: string }
 export type PurchaseLine = { option: string; quantity: string; unitCost: string }
 export type PurchaseDraft = { productId: string; notes: string; lines: PurchaseLine[]; sameCost: string; /** El dinero elegido, si se paga con uno solo. */ fund: FundChoice; /** Se paga con varios: cuánto sale de cada uno (`amounts`, por caja). */ several: boolean; amounts: Record<FundChoice, string>; /** Clave del envío: repetirlo no registra la compra dos veces. */ token: string }
 /** `partnerId`: a qué socio se le paga, o (en un retiro) de qué socio sale lo
@@ -42,7 +42,7 @@ export type PurchaseDraft = { productId: string; notes: string; lines: PurchaseL
 export type ExpenseDraft = { type: ExpenseType; description: string; amount: string; partnerId: string }
 export type PartnerDraft = { id?: number; name: string; capital: string; percent: string; notes: string }
 export type SaleLine = { productId: string; option: string; quantity: string; price: string }
-export type SaleDraft = { customerName: string; phone: string; notes: string; paymentStatus: string; lines: SaleLine[] }
+export type SaleDraft = { customerName: string; phone: string; notes: string; paymentStatus: string; lines: SaleLine[]; /** Clave del envío: repetirlo no registra la venta dos veces. */ token: string }
 export type SplitDraft = { purchase: Purchase; parts: Record<string, string> }
 export type LotStatus = 'ahora' | 'espera' | 'vendido'
 

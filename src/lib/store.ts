@@ -14,6 +14,7 @@ import type { OrderItem, PurchaseRow } from './inventario'
 import { LOGIN_KEY_PREFIX, checkOrderLimit, loginWithLimit, recentOrdersRead } from './limites'
 import { lineName, optionPrice, parseOptions, resolveOption, tracksOptionStock } from './variants'
 import type { ProductVariant } from './variants'
+import { comoEstaba } from './existencia'
 import { generateVapidKeys, sendPush } from './push'
 import type { PushMessage, VapidKeys } from './push'
 
@@ -102,8 +103,9 @@ function cleanWarranty(value: unknown) {
 }
 
 function makeFolio(prefix: string) {
-  const now = new Date()
-  const fecha = `${pad(now.getDate())}${pad(now.getMonth() + 1)}${now.getFullYear()}`
+  // El servidor trabaja en hora UTC: después de las 8 p. m. en RD (UTC−4 todo el año) ya sería mañana.
+  const now = new Date(Date.now() - 4 * 60 * 60 * 1000)
+  const fecha = `${pad(now.getUTCDate())}${pad(now.getUTCMonth() + 1)}${now.getUTCFullYear()}`
   const rand = pad(Math.floor(Math.random() * 10000), 4)
   return `${prefix}-${fecha}-${rand}`
 }
@@ -171,7 +173,10 @@ const ORDER_STATUSES = ['Pendiente', 'Confirmado', 'Preparando', 'Enviado', 'Ent
 const PAYMENT_STATUSES = ['Pendiente', 'Pagado']
 
 async function ensureSeeded() {
+  // Los productos de ejemplo son solo para el primer día: si después se borran todos, no vuelven solos.
+  const [estrenada] = await db.select({ key: content.key }).from(content).where(eq(content.key, 'brandName')).limit(1)
   await db.insert(content).values(Object.entries(defaultContent).map(([key, value]) => ({ key, value }))).onConflictDoNothing()
+  if (estrenada) return
   const existing = await db.select({ count: sql<number>`count(*)` }).from(products)
   if (Number(existing[0]?.count ?? 0) === 0) await db.insert(products).values(seedProducts)
 }
@@ -227,9 +232,11 @@ async function cleanupExpired() {
 
 // El cliente de un pedido: el que tenga ese correo o, si no, ese teléfono.
 // Si no hay ninguno, se crea junto con el pedido (en la misma transacción).
+// Los de la papelera no cuentan: el pedido nuevo quedaba con un cliente que no
+// se ve y que se borra solo a los 30 días.
 type CustomerData = { name: string; email?: string; phone: string; address?: string }
 const customerRead = (data: CustomerData) => db.select().from(customers)
-  .where(or(eq(customers.phone, data.phone), data.email ? eq(customers.email, data.email) : undefined)).orderBy(customers.id)
+  .where(and(isNull(customers.deletedAt), or(eq(customers.phone, data.phone), data.email ? eq(customers.email, data.email) : undefined))).orderBy(customers.id)
 
 function customerFor(rows: Array<typeof customers.$inferSelect>, data: CustomerData) {
   const found = (data.email ? rows.find((row) => row.email === data.email) : undefined) ?? rows.find((row) => row.phone === data.phone)
@@ -596,15 +603,26 @@ async function readOrder(id: number) {
   return order
 }
 
+/** Lo que el panel quiso, sobre lo que el pedido tiene AHORA. `visto` es lo que mostraba la pantalla: lo que no se tocó se
+ * queda como esté (marcar «Enviado» no le quita el «Pagado» que se puso desde otro teléfono), y si se quiso cambiar algo que
+ * ya es otra cosa, se avisa. Un panel abierto desde antes no manda `visto`: se guarda lo que pidió. */
+function sobreLoDeAhora(pedido: string, visto: string | undefined, ahora: string) {
+  if (visto === undefined || ahora === visto || ahora === pedido) return pedido
+  if (pedido === visto) return ahora
+  throw new Error(`Este pedido cambió mientras lo veías: ahora está «${ahora}». Recarga la página y, si hace falta, cámbialo otra vez.`)
+}
+
 export const updateOrderStatus = createServerFn({ method: 'POST' })
-  .validator((data: { id: number; status: string; paymentStatus: string; notes?: string }) => data)
+  .validator((data: { id: number; status: string; paymentStatus: string; notes?: string; visto?: { status: string; paymentStatus: string } }) => data)
   .handler(async ({ data }) => {
     await requireAdmin()
     if (!ORDER_STATUSES.includes(data.status) || !PAYMENT_STATUSES.includes(data.paymentStatus)) throw new Error('Estado inválido.')
     return saveTogether(async () => {
       const order = await readOrder(data.id)
       const wasCancelled = order.status === 'Cancelado'
-      const willBeCancelled = data.status === 'Cancelado'
+      const status = sobreLoDeAhora(data.status, data.visto?.status, order.status)
+      const paymentStatus = sobreLoDeAhora(data.paymentStatus, data.visto?.paymentStatus, order.paymentStatus)
+      const willBeCancelled = status === 'Cancelado'
       // Cancelar un pedido devuelve sus unidades al inventario (el cliente no
       // se lo llevó). Quitarle el "Cancelado" las vuelve a sacar — si todavía
       // hay stock suficiente; si no, avisa y no cambia nada.
@@ -613,13 +631,13 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
       const items = inventory && wasCancelled ? retakeOrderStock(inventory, order.items) : order.items
       return {
         inventory, order, done: () => true,
-        writes: [db.update(orders).set({ status: data.status, paymentStatus: data.paymentStatus, items, ...(data.notes !== undefined ? { notes: data.notes } : {}) }).where(eq(orders.id, data.id))],
+        writes: [db.update(orders).set({ status, paymentStatus, items, ...(data.notes !== undefined ? { notes: data.notes } : {}) }).where(eq(orders.id, data.id))],
       }
     })
   })
 
 export const updateOrder = createServerFn({ method: 'POST' })
-  .validator((data: { id: number; customerName: string; email: string; phone: string; address: string; notes: string; items: OrderItem[]; discount?: number }) => data)
+  .validator((data: { id: number; customerName: string; email: string; phone: string; address: string; notes: string; items: OrderItem[]; discount?: number; visto?: string }) => data)
   .handler(async ({ data }) => {
     await requireAdmin()
     const customerName = data.customerName.trim()
@@ -627,6 +645,7 @@ export const updateOrder = createServerFn({ method: 'POST' })
     if (!data.items.length) throw new Error('El pedido debe tener al menos un producto.')
     return saveTogether(async () => {
       const previous = await readOrder(data.id)
+      if (data.visto && data.visto !== comoEstaba(previous)) throw new Error('Este pedido cambió mientras lo editabas. Recarga la página y haz tus cambios sobre lo que tiene ahora. No se guardó nada.')
       const inventory = await loadInventory([...previous.items, ...data.items].map((item) => Number(item.id)))
       // Del navegador solo se toman nombre, cantidad y precio. El costo (y de
       // qué dinero salió) se calcula aquí, a partir del pedido anterior.
@@ -742,7 +761,7 @@ export const purgeOrder = createServerFn({ method: 'POST' }).validator((id: numb
 // por unidad lo pone quien registra la venta (puede ser más bajo que el de
 // la tienda, ej. una venta al por mayor).
 export const recordManualSale = createServerFn({ method: 'POST' })
-  .validator((data: { customerName: string; phone: string; notes: string; paymentStatus: string; items: Array<{ productId: number; option: string; quantity: number; price: number }> }) => data)
+  .validator((data: { customerName: string; phone: string; notes: string; paymentStatus: string; token?: string; items: Array<{ productId: number; option: string; quantity: number; price: number }> }) => data)
   .handler(async ({ data }) => {
     await requireAdmin()
     if (!Array.isArray(data.items) || !data.items.length) throw new Error('Agrega al menos un producto.')
@@ -754,8 +773,14 @@ export const recordManualSale = createServerFn({ method: 'POST' })
     }
     const customerName = String(data.customerName || '').trim().slice(0, 80) || 'Venta en tienda'
     const phone = String(data.phone || '').trim().slice(0, 30)
+    // Clave del envío: la misma venta mandada dos veces (doble toque, o se fue la señal) se registra una sola.
+    const accessToken = /^[0-9a-f]{32}$/.test(data.token || '') ? data.token! : ''
     return saveTogether(async () => {
-      const [productRows, lotRows, customerRows] = await db.batch([...inventoryReads(lines.map((line) => line.productId)), customerRead({ name: customerName, phone })])
+      const [productRows, lotRows, customerRows, [repeated]] = await db.batch([
+        ...inventoryReads(lines.map((line) => line.productId)), customerRead({ name: customerName, phone }),
+        db.select({ orderNumber: orders.orderNumber, total: orders.total }).from(orders).where(accessToken ? eq(orders.accessToken, accessToken) : sql`false`).limit(1),
+      ])
+      if (repeated) return { done: () => repeated }
       const inventory = toInventory(productRows, lotRows)
       for (const line of lines) {
         const row = inventory.products.get(line.productId)
@@ -780,7 +805,7 @@ export const recordManualSale = createServerFn({ method: 'POST' })
       return {
         inventory, done: () => ({ orderNumber, total }),
         writes: [...customer.writes, db.insert(orders).values({
-          orderNumber, customerId: customer.customerId, customerName, email: '', phone, address: '', items, total,
+          orderNumber, customerId: customer.customerId, customerName, email: '', phone, address: '', items, total, accessToken,
           status: 'Entregado', paymentStatus: PAYMENT_STATUSES.includes(data.paymentStatus) ? data.paymentStatus : 'Pagado',
           notes: ['Venta por fuera', String(data.notes || '').trim()].filter(Boolean).join(' · ').slice(0, 500),
         })],
@@ -1161,6 +1186,9 @@ export const recordExpense = createServerFn({ method: 'POST' })
       const money = await leerDinero()
       const stat = type === 'socio' || partnerAmount > 0 ? money.partnerStats.find((item) => item.partner.id === Number(data.partnerId)) : undefined
       if ((type === 'socio' || partnerAmount > 0) && !stat) throw new Error('Ese socio ya no existe.')
+      // El mismo gasto otra vez en menos de dos minutos es un doble toque, o que se fue la señal y no se vio que ya quedó.
+      const [repetido] = await db.select({ id: expenses.id }).from(expenses).where(and(eq(expenses.type, type), eq(expenses.description, description), eq(expenses.amount, amount), sql`${expenses.partnerId} is not distinct from ${stat?.partner.id ?? null}::int`, sql`${expenses.createdAt} > now() - interval '2 minutes'`)).limit(1)
+      if (repetido) throw new Error(`Ya guardaste «${description}» por ${pesos(amount)} hace un momento: míralo en la lista de gastos. Si de verdad es otro gasto igual, ponle otra descripción.`)
       const balance = type === 'socio' ? stat!.caja : type === 'personal' ? money.disponibleRetirar : money.capitalDisponible
       const place = type === 'socio' ? `el dinero de ${stat!.partner.name}` : type === 'personal' ? '«Puedes retirar»' : 'el dinero del negocio'
       if (amount > balance) throw new Error(`No alcanza: en ${place} hay ${pesos(balance)}. No se guardó nada.`)

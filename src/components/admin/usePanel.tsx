@@ -9,12 +9,14 @@ import {
   restoreCustomer, restoreOrder, restoreProduct, saveContent, saveCustomer, saveFinanceSettings, savePartner, saveProduct, splitPurchase, updateOrder, updateOrderStatus,
 } from '@/lib/store'
 import { errorText } from '@/lib/errores'
+import { comoEstaba } from '@/lib/existencia'
 import { invoiceImage } from '@/lib/invoiceImage'
 import { optionFromName } from '@/lib/variants'
 import { aportesDelLote, cajaEnFrase, socioDeCaja } from '@/lib/dinero'
 import type { Aporte, LineaCompra } from '@/lib/dinero'
 import { textosAlDia } from '@/lib/textosTienda'
 import { trasCerrarCapas } from '@/components/atras'
+import { newOrderToken } from '@/components/store/shared'
 import { useConfirm, useToast } from '@/components/ui'
 import { ensurePushActive, setAdminManifest } from './AppAvisos'
 import {
@@ -420,7 +422,7 @@ export function usePanel() {
   // ─── Pedidos ───
   function openOrder(order: Order) {
     setError('')
-    setEditingOrder({ id: order.id, customerName: order.customerName, email: order.email, phone: order.phone, address: order.address, notes: order.notes, items: order.items.map((item) => ({ ...item, option: item.option ?? optionFromName(item.name) })), discount: order.discount })
+    setEditingOrder({ id: order.id, customerName: order.customerName, email: order.email, phone: order.phone, address: order.address, notes: order.notes, items: order.items.map((item) => ({ ...item, option: item.option ?? optionFromName(item.name) })), discount: order.discount, visto: comoEstaba(order) })
   }
 
   async function handleSaveOrder(event: FormEvent<HTMLFormElement>) {
@@ -436,6 +438,7 @@ export function usePanel() {
         notes: editingOrder.notes,
         items: editingOrder.items,
         discount: editingOrder.discount,
+        visto: editingOrder.visto,
       } })
       setEditingOrder(null)
     }, 'Pedido guardado')
@@ -451,11 +454,11 @@ export function usePanel() {
       const ok = await confirm({ title: `¿Reactivar el pedido ${order.orderNumber}?`, message: `Se vuelven a sacar ${units} unidades del inventario.`, confirmLabel: 'Reactivar pedido' })
       if (!ok) return
     }
-    await withBusy(() => updateOrderStatus({ data: { id: order.id, status: next, paymentStatus: order.paymentStatus } }), `Pedido ${order.orderNumber}: ${next}`)
+    await withBusy(() => updateOrderStatus({ data: { id: order.id, status: next, paymentStatus: order.paymentStatus, visto: { status: order.status, paymentStatus: order.paymentStatus } } }), `Pedido ${order.orderNumber}: ${next}`)
   }
 
   async function changeOrderPayment(order: Order, next: string) {
-    await withBusy(() => updateOrderStatus({ data: { id: order.id, status: order.status, paymentStatus: next } }), next === 'Pagado' ? `Pedido ${order.orderNumber} marcado como pagado` : `Pedido ${order.orderNumber}: pago pendiente`)
+    await withBusy(() => updateOrderStatus({ data: { id: order.id, status: order.status, paymentStatus: next, visto: { status: order.status, paymentStatus: order.paymentStatus } } }), next === 'Pagado' ? `Pedido ${order.orderNumber} marcado como pagado` : `Pedido ${order.orderNumber}: pago pendiente`)
   }
 
   async function confirmDeleteOrder(order: Order) {
@@ -503,7 +506,7 @@ export function usePanel() {
   function openSale(product?: Product) {
     setNotice('')
     setError('')
-    setSaleDraft({ customerName: '', phone: '', notes: '', paymentStatus: 'Pagado', lines: [emptySaleLine(product)] })
+    setSaleDraft({ customerName: '', phone: '', notes: '', paymentStatus: 'Pagado', lines: [emptySaleLine(product)], token: newOrderToken() })
   }
 
   function updateSaleLine(index: number, patch: Partial<SaleLine>) {
@@ -519,6 +522,7 @@ export function usePanel() {
         phone: saleDraft.phone,
         notes: saleDraft.notes,
         paymentStatus: saleDraft.paymentStatus,
+        token: saleDraft.token,
         items: saleDraft.lines.map((line) => ({ productId: Number(line.productId), option: line.option, quantity: Math.round(Number(line.quantity || 0)), price: cents(line.price) })),
       } })
       setSaleDraft(null)
