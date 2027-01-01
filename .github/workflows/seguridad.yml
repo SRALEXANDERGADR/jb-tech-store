@@ -1,0 +1,50 @@
+# Revisión de seguridad de la tienda. Corre en GitHub al subir a main, cada lunes y a mano
+# (pestaña Actions → «Revisión de seguridad» → Run workflow). Si algo falla, GitHub manda un correo.
+# No usa ninguna clave de producción. Las claves subidas por error las frena GitHub solo, porque el repositorio es público.
+name: Revisión de seguridad
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '27 11 * * 1' # cada lunes, cerca de las 7:30 a. m. en República Dominicana
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seguridad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  revision:
+    name: Dependencias, tipos y compilación
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Solo sube cambios la cuenta del dueño
+        if: github.event_name == 'push'
+        env:
+          QUIEN: ${{ github.actor }}
+          DUENO: ${{ github.repository_owner }}
+        run: |
+          test "$QUIEN" = "$DUENO" || { echo "::error::Cambio subido por otra cuenta: $QUIEN"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Este repositorio no tiene lista fija de dependencias y Dependabot no puede verlas todas: se miran aquí.
+      - name: Dependencias inseguras en lo que usa la tienda
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --omit=dev --audit-level=high
+          rm package-lock.json
+      - name: Instalar
+        run: npm install --no-package-lock --no-audit --no-fund --ignore-scripts
+      - name: Compilar, igual que Cloudflare
+        run: npx --no-install vite build
+      - name: Revisión de tipos
+        run: npx --no-install tsc --noEmit
