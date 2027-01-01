@@ -22,7 +22,10 @@ const safeHeaders = createMiddleware().server(async ({ next }) => {
   headers.set('X-Content-Type-Options', 'nosniff')
   // Ningún otro sitio puede meter la tienda o el panel dentro de su página.
   headers.set('X-Frame-Options', 'SAMEORIGIN')
+  headers.set('Content-Security-Policy', "frame-ancestors 'self'")
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  // La tienda no usa cámara, micrófono ni ubicación: nada puede pedirlos desde aquí.
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), idle-detection=()')
   return result
 })
 
