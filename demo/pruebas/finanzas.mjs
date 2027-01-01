@@ -218,7 +218,9 @@ try {
       await gasto(tipo, 1001)
       ok(!(await puedeGuardar()), `${que} mayor que lo que hay no se puede guardar`)
       await gasto(tipo, 600); await enviar()
-      const r = await repetir(peticion)
+      const igual = await repetir(peticion)
+      ok(igual.texto.includes('Ya guardaste') && (await sql('select id from expenses where type = $1', [tipo])).length === 1, `${que} mandado dos veces se guarda una sola vez`, igual.texto.slice(0, 200))
+      const r = await repetir({ ...peticion, body: peticion.body.replaceAll('Prueba', 'Otra prueba') })
       ok(r.texto.includes('No alcanza') && (await sql('select id from expenses where type = $1', [tipo])).length === 1, `y el servidor también rechaza ${que} sin dinero`, r.texto.slice(0, 200))
     }
     await ir('finanzas'); await page.click('summary:has-text("Configuración"), button:has-text("Configuración")'); await espera(250)
