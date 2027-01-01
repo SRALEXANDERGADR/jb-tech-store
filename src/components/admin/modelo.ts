@@ -213,8 +213,15 @@ export function loadJsPdf(): Promise<any> {
   return jsPdfPromise
 }
 
+/** La letra del PDF solo trae los signos del español: un emoji (en un nombre, por ejemplo) salía como símbolos raros y se quita. */
+const paraPdf = (texto: unknown) => String(texto ?? '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/\u202f/g, ' ').replace(/[^\n\u0020-\u00ff]/g, '').replace(/ {2,}/g, ' ').trim()
+
 export function buildInvoiceDoc(JsPDF: any, order: Order, warrantyTerms = '') {
   const doc = new JsPDF({ unit: 'pt', format: 'a4' })
+  const escribir = doc.text.bind(doc)
+  doc.text = (texto: string | string[], ...resto: unknown[]) => escribir(Array.isArray(texto) ? texto.map(paraPdf) : paraPdf(texto), ...resto)
+  // Si lo que sigue no cabe en la hoja, continúa en otra.
+  const reservar = (alto: number) => { if (y + alto > 800) { doc.addPage(); y = 50 } }
   const today = dateFmt(order.createdAt)
   doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(15, 23, 42)
   doc.text('JB TECH STORE', 40, 50)
@@ -227,14 +234,19 @@ export function buildInvoiceDoc(JsPDF: any, order: Order, warrantyTerms = '') {
   doc.text(`Fecha: ${today}`, 40, 120)
   doc.text(`Cliente: ${order.customerName}`, 40, 142)
   doc.text(`Teléfono: ${order.phone || '-'}`, 40, 158)
-  if (order.address) doc.text(`Dirección: ${order.address}`, 40, 174, { maxWidth: 400 })
-
   let y = 205
+  if (order.address) {
+    const direccion: string[] = doc.splitTextToSize(paraPdf(`Dirección: ${order.address}`), 400)
+    doc.text(direccion, 40, 174)
+    y = Math.max(y, 192 + (direccion.length - 1) * 13)
+  }
+
   doc.setFont('helvetica', 'bold')
   doc.text('Producto', 40, y); doc.text('Cant.', 400, y); doc.text('Precio', 555, y, { align: 'right' })
   y += 6; doc.setDrawColor(220); doc.line(40, y, 555, y); y += 18
   doc.setFont('helvetica', 'normal')
   for (const item of order.items) {
+    reservar(36)
     doc.text(item.name, 40, y, { maxWidth: 330 })
     doc.text(String(item.quantity), 400, y)
     doc.text(money(item.price * item.quantity), 555, y, { align: 'right' })
@@ -246,6 +258,7 @@ export function buildInvoiceDoc(JsPDF: any, order: Order, warrantyTerms = '') {
     }
     y += 22
   }
+  reservar(order.discount > 0 ? 120 : 80)
   y += 8; doc.setDrawColor(220); doc.line(40, y, 555, y); y += 24
   if (order.discount > 0) {
     const subtotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
@@ -258,13 +271,15 @@ export function buildInvoiceDoc(JsPDF: any, order: Order, warrantyTerms = '') {
 
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(140)
   if (warrantyTerms.trim() && order.items.some((item) => item.warranty)) {
+    const lines = doc.splitTextToSize(paraPdf(warrantyTerms), 515)
+    reservar(54 + lines.length * 11)
     y += 40
     doc.setFont('helvetica', 'bold'); doc.text('Garantía', 40, y)
     doc.setFont('helvetica', 'normal')
-    const lines = doc.splitTextToSize(warrantyTerms.trim(), 515)
     doc.text(lines, 40, y + 14)
     y += 14 + lines.length * 11
   }
+  reservar(40)
   doc.text('Gracias por comprar en JB Tech Store.', 40, y + 40)
   return doc
 }
