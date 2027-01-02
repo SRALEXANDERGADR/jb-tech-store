@@ -152,6 +152,9 @@ export function loadHtml2Canvas(): Promise<any> {
     html2canvasPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script')
       script.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'
+      // Huella del archivo oficial: si alguien lo cambiara en esa web, el navegador no lo ejecuta. Al cambiar de versión, cambia la huella.
+      script.integrity = 'sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H'
+      script.crossOrigin = 'anonymous'
       script.onload = () => resolve((window as any).html2canvas)
       script.onerror = () => reject(new Error('No se pudo cargar el generador de imagen.'))
       document.head.appendChild(script)

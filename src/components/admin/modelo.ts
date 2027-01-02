@@ -205,6 +205,9 @@ export function loadJsPdf(): Promise<any> {
     jsPdfPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script')
       script.src = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'
+      // Huella del archivo oficial: si alguien lo cambiara en esa web, el navegador no lo ejecuta. Al cambiar de versión, cambia la huella.
+      script.integrity = 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk'
+      script.crossOrigin = 'anonymous'
       script.onload = () => resolve((window as any).jspdf.jsPDF)
       script.onerror = () => reject(new Error('No se pudo cargar el generador de PDF.'))
       document.head.appendChild(script)
