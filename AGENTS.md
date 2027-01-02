@@ -42,9 +42,9 @@ Valen para Claude, Codex y cualquier agente.
 - **Garantía:** nunca escribas que un artículo «no tiene garantía» (Ley 358-05).
 - **Facebook:** falta que la dueña dé el enlace real; no inventarlo.
 
-## Estado actual (comprobado el 1 de enero de 2027)
+## Estado actual (comprobado el 2 de enero de 2027)
 
-- **Publicado:** `main` `cad3749` (1 de enero de 2027): correcciones de la auditoría de cuentas ([historial](docs/historial/2027-01.md)), sobre el aviso claro al pasar la ganancia de un socio a capital (27 de diciembre), sobre Finanzas con varias cajas (`d30ebe1`, 23 de diciembre). jbtechstore.com responde. Cómo volver atrás: [historial](docs/historial/2026-12.md).
+- **Publicado:** `main` con los archivos externos comprobados por su huella (2 de enero de 2027), sobre las mejoras de seguridad y de la factura (1 de enero) y `cad3749`: correcciones de la auditoría de cuentas ([historial](docs/historial/2027-01.md)), sobre el aviso claro al pasar la ganancia de un socio a capital (27 de diciembre), sobre Finanzas con varias cajas (`d30ebe1`, 23 de diciembre). jbtechstore.com responde. Cómo volver atrás: [historial](docs/historial/2026-12.md).
 - **Base:** Neon `cool-boat-36837022`, en la cuenta de Yeilin desde el 20 de diciembre.
 - **Respaldos que no se borran:** ramas de Neon `respaldo-antes-finanzas-cajas-20261223` y `respaldo-antes-mudanza-yeilin-20261220`.
 - **Sin publicar:** el acabado visual de la rama local `mejoras/acabado-visual`, con cambios sin guardar en `C:\Proyectos\jb-tech-store`. No los descartes. Sus notas («Acabado visual») están en el `CLAUDE.md` de esa rama; al unirla, van a `docs/notas/diseno-y-app.md`.
